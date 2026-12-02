@@ -4,6 +4,7 @@ import { leaveService } from "../services/leaveService";
 import { useAuth } from "../context/AuthContext";
 import LeaveBalanceCard from "../components/LeaveBalanceCard";
 import ThaiDatePicker from "../components/ThaiDatePicker";
+import OfficialTemplateViewerModal from "../components/OfficialTemplateViewerModal";
 import { calculateDays, toISODateString } from "../utils/dateUtils";
 import {
   FilePlus2,
@@ -17,6 +18,7 @@ import {
   UploadCloud,
   X,
   Image as ImageIcon,
+  Printer,
 } from "lucide-react";
 
 // บีบอัดรูปภาพเอกสารแนบ/ใบรับรองแพทย์ให้คมชัดแต่ขนาดเบา เพื่อเก็บเป็น Base64
@@ -80,6 +82,7 @@ export default function LeaveRequest() {
   const [daysCount, setDaysCount] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState({ text: "", type: "" });
+  const [showOfficialForm, setShowOfficialForm] = useState(false);
 
   // File Upload State
   const [attachmentMode, setAttachmentMode] = useState("file"); // "file" | "url"
@@ -200,11 +203,22 @@ export default function LeaveRequest() {
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">ยื่นคำขอลางานออนไลน์</h1>
-        <p className="text-sm text-slate-600 mt-1">
-          กรอกแบบฟอร์มเพื่อส่งคำขอลาไปยังหัวหน้าสาขาวิชาหรือผู้มีอำนาจอนุมัติ (ระบบ Paperless)
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">ยื่นคำขอลางานออนไลน์</h1>
+          <p className="text-sm text-slate-600 mt-1">
+            กรอกแบบฟอร์มเพื่อส่งคำขอลาไปยังหัวหน้าสาขาวิชาหรือผู้มีอำนาจอนุมัติ (ระบบ Paperless)
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowOfficialForm(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-red-50 text-red-800 border border-red-200 font-bold rounded-xl text-xs sm:text-sm shadow-xs transition self-start sm:self-auto cursor-pointer"
+        >
+          <Printer className="w-4 h-4" />
+          <span>แบบใบลาป่วย / คลอดบุตร / กิจส่วนตัว (มกส.)</span>
+        </button>
       </div>
 
       {/* Leave Balances Status */}
@@ -509,6 +523,18 @@ export default function LeaveRequest() {
           </div>
         </form>
       </div>
+
+      {/* Official KSU Leave Form Modal */}
+      <OfficialTemplateViewerModal
+        isOpen={showOfficialForm}
+        onClose={() => setShowOfficialForm(false)}
+        doc={{
+          title: "แบบใบลาป่วย / ลาคลอดบุตร / ลากิจส่วนตัว (มหาวิทยาลัยกาฬสินธุ์)",
+          category: "แบบฟอร์มการลาและขออนุมัติ",
+          file_url: "template://ksu-sick-personal-leave",
+        }}
+        user={user}
+      />
     </div>
   );
 }

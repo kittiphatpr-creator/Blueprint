@@ -1,18 +1,27 @@
-import React from "react";
+import React, { useState } from "react";
 import { Printer, X, Building, FileText } from "lucide-react";
 import { formatThaiDate } from "../utils/dateUtils";
 import { printOfficialDocument, generateTemplateHTML } from "../utils/printDoc";
+import KsuLeaveFormPreview from "./KsuLeaveFormPreview";
 
 export default function OfficialTemplateViewerModal({ isOpen, onClose, doc, user }) {
-  if (!isOpen || !doc) return null;
+  const [blankMode, setBlankMode] = useState(false);
 
-  const handlePrint = () => {
-    const html = generateTemplateHTML(doc, user);
-    printOfficialDocument(html, doc.title || "แบบฟอร์มทางการ_มหาวิทยาลัยกาฬสินธุ์");
-  };
+  if (!isOpen || !doc) return null;
 
   const title = doc.title || "";
   const category = doc.category || "";
+  const fileUrl = doc.file_url || "";
+  const isKsuSickPersonalForm =
+    fileUrl === "template://ksu-sick-personal-leave" ||
+    title.includes("ลาป่วย") ||
+    title.includes("ลาคลอดบุตร") ||
+    title.includes("ลากิจส่วนตัว");
+
+  const handlePrint = () => {
+    const html = generateTemplateHTML(doc, user, { blankMode });
+    printOfficialDocument(html, doc.title || "แบบฟอร์มทางการ_มหาวิทยาลัยกาฬสินธุ์");
+  };
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
@@ -44,7 +53,36 @@ export default function OfficialTemplateViewerModal({ isOpen, onClose, doc, user
         </div>
 
         {/* Paper Preview Container */}
-        <div className="p-6 sm:p-10 overflow-y-auto font-sans text-slate-800 bg-slate-100">
+        <div className="p-4 sm:p-8 overflow-y-auto font-sans text-slate-800 bg-slate-100">
+          {isKsuSickPersonalForm && (
+            <div className="max-w-[794px] mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-2xl border border-slate-200 shadow-2xs text-xs">
+              <span className="font-semibold text-slate-700">โหมดแบบฟอร์ม:</span>
+              <div className="inline-flex p-0.5 bg-slate-100 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setBlankMode(false)}
+                  className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    !blankMode ? "bg-red-800 text-white shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  กรอกข้อมูลฉันอัตโนมัติ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBlankMode(true)}
+                  className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    blankMode ? "bg-red-800 text-white shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  แบบฟอร์มเปล่า (สำหรับเขียนมือ)
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isKsuSickPersonalForm ? (
+            <KsuLeaveFormPreview user={user} blankMode={blankMode} />
+          ) : (
           <div className="border border-slate-300 p-8 sm:p-10 rounded-2xl bg-white text-slate-900 shadow-sm leading-normal">
             {/* 1. แบบฟอร์มขออนุมัติเดินทางไปปฏิบัติงาน / ประชุมวิชาการ */}
             {title.includes("เดินทาง") || title.includes("ประชุม") ? (
@@ -233,6 +271,7 @@ export default function OfficialTemplateViewerModal({ isOpen, onClose, doc, user
               เอกสารอิเล็กทรอนิกส์ คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม มหาวิทยาลัยกาฬสินธุ์ (Official Electronic Paperless System)
             </div>
           </div>
+          )}
         </div>
 
         {/* Modal Bottom Bar */}

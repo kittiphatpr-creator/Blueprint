@@ -2,6 +2,7 @@ import React from "react";
 import { Printer, X, CheckCircle, Building, FileText } from "lucide-react";
 import { formatThaiDate, formatThaiDateTime } from "../utils/dateUtils";
 import { printOfficialDocument, generateLeaveRequestHTML } from "../utils/printDoc";
+import KsuLeaveFormPreview from "./KsuLeaveFormPreview";
 
 export default function OfficialLeaveFormModal({ isOpen, onClose, request, user }) {
   if (!isOpen || !request) return null;
@@ -13,10 +14,12 @@ export default function OfficialLeaveFormModal({ isOpen, onClose, request, user 
 
   const reqUser = request.user || user || {};
   const isApproved = request.status === "approved";
+  const leaveTypeName = request.leave_type_name || "";
+  const useKsuOfficialSickPersonal = !leaveTypeName.includes("พักผ่อน") && !leaveTypeName.includes("พักร้อน");
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-3xl w-full overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-4xl w-full overflow-hidden flex flex-col max-h-[92vh]">
         {/* Modal Top Bar */}
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -41,7 +44,10 @@ export default function OfficialLeaveFormModal({ isOpen, onClose, request, user 
         </div>
 
         {/* Paper Preview Container */}
-        <div className="p-6 sm:p-10 overflow-y-auto font-sans text-slate-800 bg-slate-100">
+        <div className="p-4 sm:p-8 overflow-y-auto font-sans text-slate-800 bg-slate-100">
+          {useKsuOfficialSickPersonal ? (
+            <KsuLeaveFormPreview request={request} user={user} blankMode={false} />
+          ) : (
           <div className="border border-slate-300 p-8 rounded-2xl bg-white shadow-sm leading-relaxed text-slate-900">
             {/* Header / University Banner */}
             <div className="text-center border-b-2 border-slate-800 pb-3 mb-4">
@@ -172,6 +178,7 @@ export default function OfficialLeaveFormModal({ isOpen, onClose, request, user 
               เอกสารนี้สร้างขึ้นโดยระบบสารสนเทศบุคลากรและการลางานออนไลน์ มหาวิทยาลัยกาฬสินธุ์ (Electronic Form Verified)
             </div>
           </div>
+          )}
         </div>
 
         {/* Modal Bottom Bar */}

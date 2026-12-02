@@ -128,6 +128,135 @@ export function printOfficialDocument(htmlBody, title = "เอกสารท�
           border-top: 1px solid #cccccc;
           padding-top: 4px;
         }
+        /* ===== Official KSU Leave Form (A4 Single Page Exact Layout) ===== */
+        .ksu-form {
+          font-family: 'Sarabun', 'TH Sarabun New', sans-serif;
+          font-size: 11.5pt;
+          line-height: 1.55;
+          color: #000000;
+        }
+        .ksu-title {
+          text-align: center;
+          font-size: 14.5pt;
+          font-weight: 700;
+          margin-bottom: 6px;
+        }
+        .ksu-top-right {
+          display: flex;
+          justify-content: flex-end;
+          margin-bottom: 4px;
+        }
+        .ksu-top-right-inner {
+          width: 245px;
+          text-align: left;
+        }
+        .ksu-row {
+          display: flex;
+          align-items: baseline;
+          flex-wrap: wrap;
+          margin-bottom: 3px;
+        }
+        .ksu-indent {
+          padding-left: 52px;
+        }
+        .ksu-dot {
+          display: inline-block;
+          border-bottom: 1px dotted #000000;
+          padding: 0 4px;
+          text-align: center;
+          min-height: 16px;
+          line-height: 1.25;
+        }
+        .ksu-dot-left {
+          text-align: left;
+        }
+        .ksu-flex {
+          flex: 1;
+        }
+        .ksu-checkbox {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 12px;
+          height: 12px;
+          border: 1px solid #000000;
+          font-size: 10pt;
+          font-weight: 700;
+          line-height: 1;
+          margin-right: 4px;
+          vertical-align: middle;
+        }
+        .ksu-num {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 15px;
+          height: 15px;
+          border-radius: 50%;
+          background: #000000;
+          color: #ffffff;
+          font-size: 9pt;
+          font-weight: 700;
+          margin-right: 4px;
+          vertical-align: middle;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .ksu-type-grid {
+          display: flex;
+          align-items: flex-start;
+          margin: 3px 0;
+        }
+        .ksu-type-label {
+          width: 78px;
+          padding-left: 26px;
+          padding-top: 22px;
+          flex-shrink: 0;
+        }
+        .ksu-type-options {
+          flex: 1;
+        }
+        .ksu-two-col {
+          display: flex;
+          gap: 22px;
+          margin-top: 10px;
+          align-items: flex-start;
+        }
+        .ksu-col-left {
+          width: 48%;
+        }
+        .ksu-col-right {
+          width: 52%;
+        }
+        .ksu-stat-table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-bottom: 12px;
+          font-size: 10.5pt;
+        }
+        .ksu-stat-table th, .ksu-stat-table td {
+          border: 1px solid #000000;
+          padding: 3px 4px;
+          text-align: center;
+          vertical-align: top;
+        }
+        .ksu-stat-table th {
+          font-weight: 700;
+        }
+        .ksu-sub-unit {
+          font-size: 9pt;
+          display: block;
+        }
+        .ksu-block {
+          margin-bottom: 10px;
+        }
+        .ksu-underline {
+          text-decoration: underline;
+          font-weight: 700;
+        }
+        .ksu-center {
+          text-align: center;
+        }
         @media print {
           body {
             padding: 0;
@@ -148,10 +277,290 @@ export function printOfficialDocument(htmlBody, title = "เอกสารท�
   printWindow.document.close();
 }
 
+const THAI_MONTHS_FULL = [
+  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+];
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function getThaiDateParts(dateInput) {
+  if (!dateInput) return null;
+  const str = String(dateInput).split("T")[0];
+  const parts = str.split("-").map(Number);
+  if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+    return { day: parts[2], month: THAI_MONTHS_FULL[parts[1] - 1] || "", year: parts[0] + 543 };
+  }
+  const d = new Date(dateInput);
+  if (isNaN(d.getTime())) return null;
+  return { day: d.getDate(), month: THAI_MONTHS_FULL[d.getMonth()] || "", year: d.getFullYear() + 543 };
+}
+
+/**
+ * สร้าง HTML แบบใบลาป่วย / ลาคลอดบุตร / ลากิจส่วนตัว ฉบับทางการของมหาวิทยาลัยกาฬสินธุ์ (A4 1 หน้าเป๊ะ)
+ */
+export function generateKsuOfficialLeaveHTML({ request = null, user = null, blankMode = false } = {}) {
+  const reqUser = request?.user || user || {};
+  const showUserData = !blankMode;
+
+  const fullName = showUserData ? escapeHtml(reqUser.full_name || request?.full_name || "") : "";
+  const position = showUserData ? escapeHtml(reqUser.position || request?.position || "") : "";
+  const department = showUserData ? escapeHtml(reqUser.department_name || request?.department_name || "") : "";
+  const phone = showUserData ? (reqUser.phone || request?.phone || "") : "";
+  const email = showUserData ? (reqUser.email || request?.email || "") : "";
+  const contactText = escapeHtml([phone ? `โทร. ${phone}` : "", email ? `อีเมล ${email}` : ""].filter(Boolean).join("  "));
+
+  const roleMap = {
+    admin: "บุคลากรสายสนับสนุน / ผู้ดูแลระบบ",
+    staff: "พนักงานมหาวิทยาลัยสายสนับสนุน",
+    head: "พนักงานมหาวิทยาลัยสายวิชาการ",
+    lecturer: "พนักงานมหาวิทยาลัยสายวิชาการ",
+  };
+  const staffType = showUserData ? escapeHtml(roleMap[reqUser.role] || "") : "";
+
+  const dateParts = showUserData ? getThaiDateParts(request?.created_at || new Date()) : null;
+  const approvedParts = request?.approved_at ? getThaiDateParts(request.approved_at) : null;
+
+  const leaveTypeName = request?.leave_type_name || "";
+  const isSick = leaveTypeName.includes("ป่วย");
+  const isPersonal = leaveTypeName.includes("กิจ");
+  const isMaternity = leaveTypeName.includes("คลอด");
+
+  const subjectText = request?.leave_type_name ? escapeHtml(`ขออนุญาต${request.leave_type_name}`) : "";
+  const reasonText = escapeHtml(request?.reason || "");
+  const startDateText = request?.start_date ? escapeHtml(formatThaiDate(request.start_date)) : "";
+  const endDateText = request?.end_date ? escapeHtml(formatThaiDate(request.end_date)) : "";
+  const daysText = request?.days_count ? `${Number(request.days_count)}` : "";
+
+  const isApproved = request?.status === "approved";
+  const isRejected = request?.status === "rejected";
+  const approverName = isApproved || isRejected ? escapeHtml(request?.approver_name || "") : "";
+  const approvedDateLine = approvedParts
+    ? `วันที่ ${approvedParts.day} เดือน ${approvedParts.month} พ.ศ. ${approvedParts.year}`
+    : "";
+
+  const dot = (val, style = "") =>
+    `<span class="ksu-dot" style="${style}">${val ? `<strong>${val}</strong>` : "&nbsp;"}</span>`;
+  const cb = (checked) => `<span class="ksu-checkbox">${checked ? "✓" : ""}</span>`;
+  const num = (n) => `<span class="ksu-num">${n}</span>`;
+
+  return `
+    <div class="ksu-form">
+      <div class="ksu-title">แบบใบลาป่วย / ลาคลอดบุตร / ลากิจส่วนตัว</div>
+
+      <div class="ksu-top-right">
+        <div class="ksu-top-right-inner">
+          <div>มหาวิทยาลัยกาฬสินธุ์</div>
+          <div>
+            วันที่${dot(dateParts?.day, "min-width: 42px;")}เดือน${dot(dateParts?.month, "min-width: 82px;")}พ.ศ.${dot(dateParts?.year, "min-width: 46px;")}
+          </div>
+        </div>
+      </div>
+
+      <div class="ksu-row">
+        <strong style="margin-right: 12px;">เรื่อง</strong>
+        ${dot(subjectText, "min-width: 240px; text-align: left;")}
+      </div>
+      <div class="ksu-row" style="margin-bottom: 6px;">
+        <strong style="margin-right: 12px;">เรียน</strong>
+        <span>อธิการบดีมหาวิทยาลัยกาฬสินธุ์</span>
+      </div>
+
+      <div class="ksu-row ksu-indent">
+        <span>ข้าพเจ้า</span>
+        ${dot(fullName, "flex: 1; min-width: 170px;")}
+        <span>เป็นบุคลากรประเภท</span>
+        ${dot(staffType, "flex: 1; min-width: 155px;")}
+      </div>
+
+      <div class="ksu-row">
+        <span>ตำแหน่ง</span>
+        ${dot(position, "min-width: 170px;")}
+        <span>สังกัด</span>
+        ${dot(department, "flex: 1; min-width: 220px;")}
+      </div>
+
+      <div class="ksu-type-grid">
+        <div class="ksu-type-label">ขอลา</div>
+        <div class="ksu-type-options">
+          <div style="margin-bottom: 2px;">${cb(isSick)} ป่วย</div>
+          <div class="ksu-row" style="margin-bottom: 2px;">
+            <span style="margin-right: 10px;">${cb(isPersonal)} กิจส่วนตัว</span>
+            <span>เนื่องจาก</span>
+            ${dot(reasonText, "flex: 1; min-width: 180px; text-align: left;")}
+          </div>
+          <div>${cb(isMaternity)} คลอดบุตร</div>
+        </div>
+      </div>
+
+      <div class="ksu-row" style="margin-top: 3px;">
+        <span>ตั้งแต่วันที่</span>
+        ${dot(startDateText, "flex: 1; min-width: 125px;")}
+        <span>ถึงวันที่</span>
+        ${dot(endDateText, "flex: 1; min-width: 125px;")}
+        <span>มีกำหนด</span>
+        ${dot(daysText, "min-width: 62px;")}
+        <span>วัน</span>
+      </div>
+
+      <div class="ksu-row">
+        <span style="margin-right: 8px;">ข้าพเจ้าได้ลา</span>
+        <span style="margin-right: 12px;">${cb(false)} ป่วย</span>
+        <span style="margin-right: 12px;">${cb(false)} กิจส่วนตัว</span>
+        <span style="margin-right: 12px;">${cb(false)} คลอดบุตร</span>
+        <span>ครั้งสุดท้ายตั้งแต่วันที่</span>
+        ${dot("", "flex: 1; min-width: 110px;")}
+      </div>
+
+      <div class="ksu-row">
+        <span>ถึงวันที่</span>
+        ${dot("", "flex: 1; min-width: 130px;")}
+        <span>มีกำหนด</span>
+        ${dot("", "min-width: 60px;")}
+        <span style="margin: 0 6px;">วัน</span>
+        <span>ในระหว่างลา จะติดต่อข้าพเจ้าได้ที่</span>
+      </div>
+
+      <div class="ksu-row">
+        ${dot(contactText, "width: 100%; text-align: left;")}
+      </div>
+
+      <div class="ksu-two-col">
+        <!-- LEFT COLUMN -->
+        <div class="ksu-col-left">
+          <table class="ksu-stat-table">
+            <thead>
+              <tr>
+                <th style="width: 24%;">ประเภทลา</th>
+                <th style="width: 25%;">ลามาแล้ว</th>
+                <th style="width: 25%;">ลาครั้งนี้</th>
+                <th style="width: 26%;">รวมเป็น</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="vertical-align: middle; padding: 6px 4px;">ป่วย</td>
+                <td><span class="ksu-sub-unit">(วันทำการ)</span><div style="height: 18px;"></div></td>
+                <td><span class="ksu-sub-unit">(วันทำการ)</span><div style="height: 18px; font-weight: 700;">${isSick ? daysText : ""}</div></td>
+                <td><span class="ksu-sub-unit">(วันทำการ)</span><div style="height: 18px; font-weight: 700;">${isSick ? daysText : ""}</div></td>
+              </tr>
+              <tr>
+                <td style="vertical-align: middle; padding: 6px 4px;">กิจส่วนตัว</td>
+                <td><span class="ksu-sub-unit">(วันทำการ)</span><div style="height: 18px;"></div></td>
+                <td><span class="ksu-sub-unit">(วันทำการ)</span><div style="height: 18px; font-weight: 700;">${isPersonal ? daysText : ""}</div></td>
+                <td><span class="ksu-sub-unit">(วันทำการ)</span><div style="height: 18px; font-weight: 700;">${isPersonal ? daysText : ""}</div></td>
+              </tr>
+              <tr>
+                <td style="padding: 5px 4px;">คลอดบุตร</td>
+                <td></td>
+                <td style="font-weight: 700;">${isMaternity ? daysText : ""}</td>
+                <td style="font-weight: 700;">${isMaternity ? daysText : ""}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 4 -->
+          <div class="ksu-block">
+            <div class="ksu-row">
+              ${num(4)}<span>ลงชื่อ</span>${dot("", "flex: 1;")}<span>ผู้ตรวจสอบ</span>
+            </div>
+            <div class="ksu-center">(${dot("", "min-width: 145px;")})</div>
+            <div class="ksu-center">${dot("", "min-width: 150px;")}</div>
+            <div class="ksu-center">
+              วันที่${dot("", "min-width: 34px;")}เดือน${dot("", "min-width: 68px;")}พ.ศ.${dot("", "min-width: 42px;")}
+            </div>
+          </div>
+
+          <!-- 5 -->
+          <div class="ksu-block" style="margin-top: 14px;">
+            <div class="ksu-row">
+              ${num(5)}<span>ลงชื่อ</span>${dot("", "flex: 1;")}<span>ผู้บังคับบัญชาผู้ตรวจสอบ</span>
+            </div>
+            <div class="ksu-center">(${dot("", "min-width: 145px;")})</div>
+            <div class="ksu-center">${dot("", "min-width: 150px;")}</div>
+            <div class="ksu-center">
+              วันที่${dot("", "min-width: 34px;")}เดือน${dot("", "min-width: 68px;")}พ.ศ.${dot("", "min-width: 42px;")}
+            </div>
+          </div>
+
+          <!-- 6 -->
+          <div class="ksu-block" style="margin-top: 14px;">
+            <div class="ksu-row">
+              ${num(6)}<span>ลงชื่อ</span>${dot("", "flex: 1;")}<span>ผู้บังคับบัญชาผู้ตรวจสอบ</span>
+            </div>
+            <div style="text-align: right; padding-right: 34px;">เหนือขึ้นไป</div>
+            <div class="ksu-center">(${dot("", "min-width: 145px;")})</div>
+            <div class="ksu-center">${dot("", "min-width: 150px;")}</div>
+            <div class="ksu-center">
+              วันที่${dot("", "min-width: 34px;")}เดือน${dot("", "min-width: 68px;")}พ.ศ.${dot("", "min-width: 42px;")}
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div class="ksu-col-right">
+          <div class="ksu-block ksu-center">
+            <div style="font-weight: 700;">ขอแสดงความนับถือ</div>
+            <div style="margin-top: 10px;">(ลงชื่อ)${dot("", "min-width: 160px;")}</div>
+            <div>(${dot(fullName, "min-width: 170px;")})</div>
+            <div class="ksu-row" style="padding-left: 16px;">
+              <span>ตำแหน่ง</span>${dot(position, "flex: 1;")}
+            </div>
+          </div>
+
+          <!-- 2 -->
+          <div class="ksu-block">
+            <div style="margin-bottom: 2px;">${num(2)}<span class="ksu-underline">ความเห็นผู้บังคับบัญชาชั้นต้น</span></div>
+            <div>${dot("", "width: 100%;")}</div>
+            <div class="ksu-row" style="margin-top: 6px;"><span>ลงชื่อ</span>${dot("", "flex: 1;")}</div>
+            <div class="ksu-center">(${dot("", "min-width: 170px;")})</div>
+            <div class="ksu-row"><span>ตำแหน่ง</span>${dot("", "flex: 1;")}</div>
+            <div>วันที่${dot("", "min-width: 38px;")}เดือน${dot("", "min-width: 78px;")}พ.ศ.${dot("", "min-width: 46px;")}</div>
+          </div>
+
+          <!-- 3 -->
+          <div class="ksu-block">
+            <div style="margin-bottom: 2px;">${num(3)}<span class="ksu-underline">ความเห็นผู้บังคับบัญชาเหนือขึ้นไป</span></div>
+            <div>${dot("", "width: 100%;")}</div>
+            <div class="ksu-row" style="margin-top: 6px;"><span>ลงชื่อ</span>${dot("", "flex: 1;")}</div>
+            <div class="ksu-center">(${dot("", "min-width: 170px;")})</div>
+            <div class="ksu-row"><span>ตำแหน่ง</span>${dot("", "flex: 1;")}</div>
+            <div>วันที่${dot("", "min-width: 38px;")}เดือน${dot("", "min-width: 78px;")}พ.ศ.${dot("", "min-width: 46px;")}</div>
+          </div>
+
+          <!-- 7 -->
+          <div class="ksu-block">
+            <div style="margin-bottom: 4px;">${num(7)}<span class="ksu-underline">คำสั่ง</span></div>
+            <div class="ksu-center" style="margin: 4px 0 8px 0;">
+              <span style="margin-right: 36px;">${cb(isApproved)} อนุญาต</span>
+              <span>${cb(isRejected)} ไม่อนุญาต</span>
+            </div>
+            <div class="ksu-row"><span>ลงชื่อ</span>${dot("", "flex: 1;")}</div>
+            <div class="ksu-center">(${dot(approverName, "min-width: 170px;")})</div>
+            <div class="ksu-center">${dot(approvedDateLine, "min-width: 185px;")}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 /**
  * สร้าง HTML สำหรับใบลาของบุคลากร (Leave Request Form)
  */
 export function generateLeaveRequestHTML(request, user) {
+  const leaveType = request?.leave_type_name || "";
+  // ใช้แบบฟอร์มทางการมหาวิทยาลัยกาฬสินธุ์สำหรับ ลาป่วย / ลากิจส่วนตัว / ลาคลอดบุตร
+  if (!leaveType.includes("พักผ่อน") && !leaveType.includes("พักร้อน")) {
+    return generateKsuOfficialLeaveHTML({ request, user, blankMode: false });
+  }
+
   const reqUser = request.user || user || {};
   const isApproved = request.status === "approved";
 
@@ -234,9 +643,22 @@ export function generateLeaveRequestHTML(request, user) {
 /**
  * สร้าง HTML สำหรับแบบฟอร์มเปล่าทางการ / เอกสารคณะ (Templates)
  */
-export function generateTemplateHTML(doc, user) {
+export function generateTemplateHTML(doc, user, options = {}) {
   const title = doc.title || "";
   const category = doc.category || "";
+  const fileUrl = doc.file_url || "";
+
+  if (
+    fileUrl === "template://ksu-sick-personal-leave" ||
+    title.includes("ลาป่วย") ||
+    title.includes("ลาคลอดบุตร") ||
+    title.includes("ลากิจส่วนตัว")
+  ) {
+    return generateKsuOfficialLeaveHTML({
+      user,
+      blankMode: !!options.blankMode,
+    });
+  }
 
   if (title.includes("เดินทาง") || title.includes("ประชุม")) {
     return `
