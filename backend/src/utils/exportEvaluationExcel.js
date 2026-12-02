@@ -6,10 +6,6 @@ const THAI_MONTHS_SHORT = [
   "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
   "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.",
 ];
-const THAI_MONTHS_FULL = [
-  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
-  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
-];
 
 function parseDateYMD(str) {
   if (!str) return null;
@@ -52,6 +48,19 @@ function formatShortThaiLeaveRange(startStr, endStr) {
   return `${sDow} ${s.d} ${sMon} ${sYr} - ${eDow} ${e.d} ${eMon} ${eYr}`;
 }
 
+/**
+ * แยกชื่อและนามสกุลออกเป็น 2 คอลัมน์ (จัดเรียงนามสกุลตรงแนวตั้งเหมือนต้นฉบับ Excel ทางการ)
+ */
+function splitFirstAndLastName(fullName) {
+  const clean = String(fullName || "").trim();
+  if (!clean) return { first: "-", last: "" };
+  const parts = clean.split(/\s+/);
+  if (parts.length <= 1) return { first: clean, last: "" };
+  const last = parts.pop();
+  const first = parts.join(" ");
+  return { first, last };
+}
+
 function getFullRoundDates(fiscalYear, round) {
   const prevYear = fiscalYear - 1;
   const prevBE = prevYear + 543;
@@ -62,19 +71,19 @@ function getFullRoundDates(fiscalYear, round) {
       round: 2,
       startDate: `${fiscalYear}-04-01`,
       endDate: `${fiscalYear}-09-30`,
-      thaiRangeTitle: `วันที่ 1 เมษายน ${currBE} ถึงวันที่ 30 กันยายน ${currBE}`,
+      thaiRangeTitle: `วันที่ 1 เมษายน ${currBE}  ถึงวันที่  30 กันยายน ${currBE}`,
     };
   }
   return {
     round: 1,
     startDate: `${prevYear}-10-01`,
     endDate: `${fiscalYear}-03-31`,
-    thaiRangeTitle: `วันที่ 1 ตุลาคม ${prevBE} ถึงวันที่ 31 มีนาคม ${currBE}`,
+    thaiRangeTitle: `วันที่ 1 ตุลาคม ${prevBE}  ถึงวันที่  31 มีนาคม ${currBE}`,
   };
 }
 
 /**
- * สร้างไฟล์ Excel (.xlsx) ตามแบบฟอร์ม:
+ * สร้างไฟล์ Excel (.xlsx) ตามแบบฟอร์มต้นฉบับ มกส.:
  * "แบบสรุปและรายงานสถิติ การขาด ลา มาสาย ของบุคลากร ตามรอบการประเมินผลการปฏิบัติงาน"
  */
 async function buildEvaluationExcelBuffer(pool, options = {}) {
@@ -170,15 +179,17 @@ async function buildEvaluationExcelBuffer(pool, options = {}) {
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet("สรุปสถิติการลา", {
+    views: [{ showGridLines: true }],
     pageSetup: {
       paperSize: 9, // A4
       orientation: "landscape",
       fitToPage: true,
       fitToWidth: 1,
-      fitToHeight: 0,
+      fitToHeight: 1,
+      horizontalCentered: true,
       margins: {
-        left: 0.35,
-        right: 0.35,
+        left: 0.3,
+        right: 0.3,
         top: 0.45,
         bottom: 0.45,
         header: 0.2,
@@ -187,49 +198,50 @@ async function buildEvaluationExcelBuffer(pool, options = {}) {
     },
   });
 
-  // คำนวณความกว้างช่อง "ชื่อ - สกุล" ให้กว้างพอดีกับชื่อที่ยาวที่สุด (ขั้นต่ำ 44)
-  const longestNameLen = users.reduce(
-    (max, u) => Math.max(max, String(u.full_name || "").length),
-    0
-  );
-  const nameColWidth = Math.max(44, longestNameLen + 12);
+  // คำนวณความกว้างช่องชื่อและนามสกุลให้พอดีและกว้างสวยงาม
+  let maxFirstLen = 14;
+  let maxLastLen = 14;
+  for (const u of users) {
+    const { first, last } = splitFirstAndLastName(u.full_name);
+    if (first.length > maxFirstLen) maxFirstLen = first.length;
+    if (last.length > maxLastLen) maxLastLen = last.length;
+  }
+  const firstColWidth = Math.max(18, Math.min(28, maxFirstLen + 4));
+  const lastColWidth = Math.max(20, Math.min(30, maxLastLen + 5));
 
-  // Column Widths (16 columns: A to P)
+  // Column Widths (17 columns: A to Q — โดย B=ชื่อ, C=นามสกุล ไม่มีเส้นคั่นกลาง)
   sheet.columns = [
-    { key: "no", width: 7 },              // A: ลำดับ
-    { key: "name", width: nameColWidth }, // B: ชื่อ - สกุล (ขยายกว้างพิเศษรองรับชื่อ-ตำแหน่งยาว)
-    { key: "sick_cnt", width: 6 },   // C: ลาป่วย ครั้ง
-    { key: "sick_day", width: 18 },  // D: ลาป่วย วัน
-    { key: "per_cnt", width: 6 },    // E: ลากิจ ครั้ง
-    { key: "per_day", width: 18 },   // F: ลากิจ วัน
-    { key: "tot_cnt", width: 7.5 },  // G: รวมลาป่วยและลากิจ ครั้ง
-    { key: "tot_day", width: 7.5 },  // H: รวมลาป่วยและลากิจ วัน
-    { key: "vac_cnt", width: 6 },    // I: ลาพักผ่อน ครั้ง
-    { key: "vac_day", width: 18 },   // J: ลาพักผ่อน วัน
-    { key: "oth_cnt", width: 6 },    // K: ลาอื่นๆ ครั้ง
-    { key: "oth_day", width: 13 },   // L: ลาอื่นๆ วัน
-    { key: "late_day", width: 13 },  // M: มาสาย วัน
-    { key: "late_time", width: 10 }, // N: มาสาย เวลา
-    { key: "abs_day", width: 10 },   // O: ขาดราชการ วัน
-    { key: "remark", width: 18 },    // P: หมายเหตุ
+    { key: "no", width: 7 },                 // A: ลำดับ
+    { key: "first_name", width: firstColWidth }, // B: ชื่อ
+    { key: "last_name", width: lastColWidth },   // C: นามสกุล
+    { key: "sick_cnt", width: 6.5 },         // D: ลาป่วย ครั้ง
+    { key: "sick_day", width: 20 },          // E: ลาป่วย วัน
+    { key: "per_cnt", width: 6.5 },          // F: ลากิจ ครั้ง
+    { key: "per_day", width: 20 },           // G: ลากิจ วัน
+    { key: "tot_cnt", width: 10.5 },         // H: รวมลาป่วยและลากิจ ครั้ง
+    { key: "tot_day", width: 10.5 },         // I: รวมลาป่วยและลากิจ วัน
+    { key: "vac_cnt", width: 6.5 },          // J: ลาพักผ่อน ครั้ง
+    { key: "vac_day", width: 18 },           // K: ลาพักผ่อน วัน
+    { key: "oth_cnt", width: 6 },            // L: ลาอื่นๆ ครั้ง
+    { key: "oth_day", width: 7.5 },          // M: ลาอื่นๆ วัน
+    { key: "late_day", width: 14 },          // N: มาสาย วัน
+    { key: "late_time", width: 11 },         // O: มาสาย เวลา
+    { key: "abs_day", width: 14.5 },         // P: ขาดราชการ วัน
+    { key: "remark", width: 15 },            // Q: หมายเหตุ
   ];
 
-  const baseFont = { name: "TH Sarabun New", size: 14 };
-  const boldFont = { name: "TH Sarabun New", size: 14, bold: true };
-  const titleFont = { name: "TH Sarabun New", size: 16, bold: true };
-  const subDetailFont = { name: "TH Sarabun New", size: 13 };
-  const thinBorder = {
-    top: { style: "thin", color: { argb: "FF000000" } },
-    left: { style: "thin", color: { argb: "FF000000" } },
-    bottom: { style: "thin", color: { argb: "FF000000" } },
-    right: { style: "thin", color: { argb: "FF000000" } },
-  };
-  const headerBorder = {
-    top: { style: "medium", color: { argb: "FF000000" } },
-    left: { style: "thin", color: { argb: "FF000000" } },
-    bottom: { style: "medium", color: { argb: "FF000000" } },
-    right: { style: "thin", color: { argb: "FF000000" } },
-  };
+  // ใช้ฟอนต์ Cordia New (มีติดเครื่อง Windows ทุกเครื่องและตรงกับต้นฉบับ PDF เป๊ะ)
+  const FONT_FAMILY = "Cordia New";
+  const titleFont = { name: FONT_FAMILY, size: 17, bold: true };
+  const subtitleFont = { name: FONT_FAMILY, size: 16, bold: true };
+  const headerFont = { name: FONT_FAMILY, size: 15, bold: true };
+  const baseFont = { name: FONT_FAMILY, size: 15 };
+  const boldFont = { name: FONT_FAMILY, size: 15, bold: true };
+  const subDetailFont = { name: FONT_FAMILY, size: 14 };
+  const footerFont = { name: FONT_FAMILY, size: 14 };
+
+  const thinLine = { style: "thin", color: { argb: "FF000000" } };
+  const medLine = { style: "medium", color: { argb: "FF000000" } };
 
   // === Title Rows (1-4) ===
   const titleLines = [
@@ -241,77 +253,93 @@ async function buildEvaluationExcelBuffer(pool, options = {}) {
 
   titleLines.forEach((text, i) => {
     const rowIdx = i + 1;
-    sheet.mergeCells(`A${rowIdx}:P${rowIdx}`);
+    sheet.mergeCells(`A${rowIdx}:Q${rowIdx}`);
     const cell = sheet.getCell(`A${rowIdx}`);
     cell.value = text;
-    cell.font = i === 0 ? titleFont : boldFont;
+    cell.font = i === 0 ? titleFont : subtitleFont;
     cell.alignment = { horizontal: "center", vertical: "middle" };
-    sheet.getRow(rowIdx).height = 22;
+    sheet.getRow(rowIdx).height = 24;
   });
 
-  // === Table Grouped Headers (Rows 5-6) ===
-  sheet.mergeCells("A5:A6");
-  sheet.getCell("A5").value = "ลำดับ";
+  // Row 5: ช่องว่างหายใจเล็กน้อยระหว่างหัวเรื่องกับตาราง
+  sheet.getRow(5).height = 8;
 
-  sheet.mergeCells("B5:B6");
-  sheet.getCell("B5").value = "ชื่อ - สกุล";
+  // === Table Grouped Headers (Rows 6-7) ===
+  sheet.mergeCells("A6:A7");
+  sheet.getCell("A6").value = "ลำดับ";
 
-  sheet.mergeCells("C5:D5");
-  sheet.getCell("C5").value = "ลาป่วย";
-  sheet.getCell("C6").value = "ครั้ง";
-  sheet.getCell("D6").value = "วัน";
+  sheet.mergeCells("B6:C7");
+  sheet.getCell("B6").value = "ชื่อ - สกุล";
 
-  sheet.mergeCells("E5:F5");
-  sheet.getCell("E5").value = "ลากิจ";
-  sheet.getCell("E6").value = "ครั้ง";
-  sheet.getCell("F6").value = "วัน";
+  sheet.mergeCells("D6:E6");
+  sheet.getCell("D6").value = "ลาป่วย";
+  sheet.getCell("D7").value = "ครั้ง";
+  sheet.getCell("E7").value = "วัน";
 
-  sheet.mergeCells("G5:H5");
-  sheet.getCell("G5").value = "รวมลาป่วยและลากิจ";
-  sheet.getCell("G6").value = "ครั้ง";
-  sheet.getCell("H6").value = "วัน";
+  sheet.mergeCells("F6:G6");
+  sheet.getCell("F6").value = "ลากิจ";
+  sheet.getCell("F7").value = "ครั้ง";
+  sheet.getCell("G7").value = "วัน";
 
-  sheet.mergeCells("I5:J5");
-  sheet.getCell("I5").value = "ลาพักผ่อน";
-  sheet.getCell("I6").value = "ครั้ง";
-  sheet.getCell("J6").value = "วัน";
+  sheet.mergeCells("H6:I6");
+  sheet.getCell("H6").value = "รวมลาป่วยและลากิจ";
+  sheet.getCell("H7").value = "ครั้ง";
+  sheet.getCell("I7").value = "วัน";
 
-  sheet.mergeCells("K5:L5");
-  sheet.getCell("K5").value = "ลาอื่นๆ";
-  sheet.getCell("K6").value = "ครั้ง";
-  sheet.getCell("L6").value = "วัน";
+  sheet.mergeCells("J6:K6");
+  sheet.getCell("J6").value = "ลาพักผ่อน";
+  sheet.getCell("J7").value = "ครั้ง";
+  sheet.getCell("K7").value = "วัน";
 
-  sheet.mergeCells("M5:N5");
-  sheet.getCell("M5").value = "มาสาย";
-  sheet.getCell("M6").value = "วัน";
-  sheet.getCell("N6").value = "เวลา";
+  sheet.mergeCells("L6:M6");
+  sheet.getCell("L6").value = "ลาอื่นๆ";
+  sheet.getCell("L7").value = "ครั้ง";
+  sheet.getCell("M7").value = "วัน";
 
-  sheet.getCell("O5").value = "ขาดราชการ";
-  sheet.getCell("O6").value = "วัน";
+  sheet.mergeCells("N6:O6");
+  sheet.getCell("N6").value = "มาสาย";
+  sheet.getCell("N7").value = "วัน";
+  sheet.getCell("O7").value = "เวลา";
 
-  sheet.mergeCells("P5:P6");
-  sheet.getCell("P5").value = "หมายเหตุ";
+  sheet.getCell("P6").value = "ขาดราชการ";
+  sheet.getCell("P7").value = "วัน";
 
-  sheet.getRow(5).height = 22;
-  sheet.getRow(6).height = 20;
+  sheet.mergeCells("Q6:Q7");
+  sheet.getCell("Q6").value = "หมายเหตุ";
 
-  for (let r = 5; r <= 6; r++) {
+  sheet.getRow(6).height = 28;
+  sheet.getRow(7).height = 25;
+
+  for (let r = 6; r <= 7; r++) {
     const row = sheet.getRow(r);
-    for (let c = 1; c <= 16; c++) {
+    for (let c = 1; c <= 17; c++) {
       const cell = row.getCell(c);
-      cell.font = boldFont;
-      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      cell.font = headerFont;
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: false };
       cell.border = {
-        top: { style: r === 5 ? "medium" : "thin", color: { argb: "FF000000" } },
-        bottom: { style: r === 6 ? "medium" : "thin", color: { argb: "FF000000" } },
-        left: { style: "thin", color: { argb: "FF000000" } },
-        right: { style: "thin", color: { argb: "FF000000" } },
+        top: r === 6 ? medLine : thinLine,
+        bottom: r === 7 ? medLine : thinLine,
+        left: c === 1 ? medLine : thinLine,
+        right: c === 17 ? medLine : thinLine,
       };
     }
   }
 
+  // Helper จัดเส้นขอบให้แต่ละแถวข้อมูล (ซ่อนเส้นแนวตั้งระหว่างคอลัมน์ B กับ C)
+  const applyDataRowBorders = (row, isLastRowOfTable = false) => {
+    for (let c = 1; c <= 17; c++) {
+      const cell = row.getCell(c);
+      cell.border = {
+        top: thinLine,
+        bottom: isLastRowOfTable ? medLine : thinLine,
+        left: c === 1 ? medLine : c === 3 ? undefined : thinLine,
+        right: c === 17 ? medLine : c === 2 ? undefined : thinLine,
+      };
+    }
+  };
+
   // === Data Rows per Employee ===
-  let currentRow = 7;
+  let currentRow = 8;
 
   users.forEach((emp, idx) => {
     const empLeaves = leavesByUser.get(emp.id) || [];
@@ -349,91 +377,97 @@ async function buildEvaluationExcelBuffer(pool, options = {}) {
       lateCount > EVAL_LIMITS.MAX_LATE_TIMES;
 
     const remarkText = isExceeded ? "เกินเกณฑ์ (มีผลเลื่อนขั้นเงินเดือน)" : "";
+    const { first, last } = splitFirstAndLastName(emp.full_name);
 
-    // Main summary row for this employee
-    const mainRow = sheet.getRow(currentRow);
-    mainRow.height = 22;
-
-    mainRow.getCell(1).value = idx + 1;
-    mainRow.getCell(2).value = emp.full_name || "-";
-    mainRow.getCell(3).value = sickCnt > 0 ? sickCnt : "";
-    mainRow.getCell(4).value = sickDays > 0 ? sickDays : "";
-    mainRow.getCell(5).value = perCnt > 0 ? perCnt : "";
-    mainRow.getCell(6).value = perDays > 0 ? perDays : "";
-    mainRow.getCell(7).value = totSPCnt > 0 ? totSPCnt : "-";
-    mainRow.getCell(8).value = totSPDays > 0 ? totSPDays : "-";
-    mainRow.getCell(9).value = vacCnt > 0 ? vacCnt : "";
-    mainRow.getCell(10).value = vacDays > 0 ? vacDays : "";
-    mainRow.getCell(11).value = othCnt > 0 ? othCnt : "";
-    mainRow.getCell(12).value = othDays > 0 ? othDays : "";
-    mainRow.getCell(13).value = lateCount > 0 ? `${lateCount} ครั้ง` : "";
-    mainRow.getCell(14).value = "";
-    mainRow.getCell(15).value = "";
-    mainRow.getCell(16).value = remarkText;
-
-    for (let c = 1; c <= 16; c++) {
-      const cell = mainRow.getCell(c);
-      cell.font =
-        c === 7 || c === 8
-          ? boldFont
-          : c === 16 && isExceeded
-          ? { name: "TH Sarabun New", size: 13, bold: true, color: { argb: "FFB91C1C" } }
-          : baseFont;
-      cell.alignment = {
-        horizontal: c === 2 ? "left" : "center",
-        vertical: "middle",
-        indent: c === 2 ? 1 : 0,
-        wrapText: c === 16,
-      };
-      cell.border = thinBorder;
-    }
-
-    currentRow++;
-
-    // Sub-rows listing each individual leave date range under its column (exact PDF style!)
     const maxDetails = Math.max(
       sickItems.length,
       personalItems.length,
       vacationItems.length,
       otherItems.length
     );
+    const isLastEmployee = idx === users.length - 1;
 
+    // Main summary row for this employee
+    const mainRow = sheet.getRow(currentRow);
+    mainRow.height = 28;
+
+    mainRow.getCell(1).value = idx + 1;
+    mainRow.getCell(2).value = first;
+    mainRow.getCell(3).value = last;
+    mainRow.getCell(4).value = sickCnt > 0 ? sickCnt : "";
+    mainRow.getCell(5).value = sickDays > 0 ? sickDays : "";
+    mainRow.getCell(6).value = perCnt > 0 ? perCnt : "";
+    mainRow.getCell(7).value = perDays > 0 ? perDays : "";
+    mainRow.getCell(8).value = totSPCnt > 0 ? totSPCnt : "-";
+    mainRow.getCell(9).value = totSPDays > 0 ? totSPDays : "-";
+    mainRow.getCell(10).value = vacCnt > 0 ? vacCnt : "";
+    mainRow.getCell(11).value = vacDays > 0 ? vacDays : "";
+    mainRow.getCell(12).value = othCnt > 0 ? othCnt : "";
+    mainRow.getCell(13).value = othDays > 0 ? othDays : "";
+    mainRow.getCell(14).value = lateCount > 0 ? `${lateCount} ครั้ง` : "";
+    mainRow.getCell(15).value = "";
+    mainRow.getCell(16).value = "";
+    mainRow.getCell(17).value = remarkText;
+
+    for (let c = 1; c <= 17; c++) {
+      const cell = mainRow.getCell(c);
+      cell.font =
+        c === 8 || c === 9
+          ? totSPCnt > 0
+            ? boldFont
+            : baseFont
+          : c === 17 && isExceeded
+          ? { name: FONT_FAMILY, size: 13, bold: true, color: { argb: "FFB91C1C" } }
+          : baseFont;
+      cell.alignment = {
+        horizontal: c === 2 || c === 3 ? "left" : "center",
+        vertical: "middle",
+        indent: c === 2 ? 1 : 0,
+        wrapText: c === 17,
+      };
+    }
+    applyDataRowBorders(mainRow, isLastEmployee && maxDetails === 0);
+
+    currentRow++;
+
+    // Sub-rows listing each individual leave date range under its column
     for (let i = 0; i < maxDetails; i++) {
       const subRow = sheet.getRow(currentRow);
-      subRow.height = 20;
+      subRow.height = 25;
 
       if (sickItems[i]) {
-        subRow.getCell(4).value = formatShortThaiLeaveRange(sickItems[i].start_date, sickItems[i].end_date);
+        subRow.getCell(5).value = formatShortThaiLeaveRange(sickItems[i].start_date, sickItems[i].end_date);
       }
       if (personalItems[i]) {
-        subRow.getCell(6).value = formatShortThaiLeaveRange(personalItems[i].start_date, personalItems[i].end_date);
+        subRow.getCell(7).value = formatShortThaiLeaveRange(personalItems[i].start_date, personalItems[i].end_date);
       }
       if (vacationItems[i]) {
-        subRow.getCell(10).value = formatShortThaiLeaveRange(vacationItems[i].start_date, vacationItems[i].end_date);
+        subRow.getCell(11).value = formatShortThaiLeaveRange(vacationItems[i].start_date, vacationItems[i].end_date);
       }
       if (otherItems[i]) {
-        subRow.getCell(12).value = formatShortThaiLeaveRange(otherItems[i].start_date, otherItems[i].end_date);
+        subRow.getCell(13).value = formatShortThaiLeaveRange(otherItems[i].start_date, otherItems[i].end_date);
       }
 
-      for (let c = 1; c <= 16; c++) {
+      for (let c = 1; c <= 17; c++) {
         const cell = subRow.getCell(c);
         cell.font = subDetailFont;
         cell.alignment = { horizontal: "center", vertical: "middle" };
-        cell.border = thinBorder;
       }
+      applyDataRowBorders(subRow, isLastEmployee && i === maxDetails - 1);
 
       currentRow++;
     }
   });
 
   // === Footer Row: ผู้จัดทำข้อมูล ===
+  sheet.getRow(currentRow).height = 8;
   const footerRowIdx = currentRow + 1;
-  sheet.mergeCells(`K${footerRowIdx}:P${footerRowIdx}`);
-  const footerCell = sheet.getCell(`K${footerRowIdx}`);
+  sheet.mergeCells(`L${footerRowIdx}:Q${footerRowIdx}`);
+  const footerCell = sheet.getCell(`L${footerRowIdx}`);
   footerCell.value = `ผู้จัดทำข้อมูล : ${requestUser?.full_name || "ผู้ดูแลระบบ คณะวิศวกรรมศาสตร์"}`;
-  footerCell.font = baseFont;
+  footerCell.font = footerFont;
   footerCell.alignment = { horizontal: "right", vertical: "middle" };
-  sheet.getRow(footerRowIdx).height = 22;
+  sheet.getRow(footerRowIdx).height = 24;
 
   const buffer = await workbook.xlsx.writeBuffer();
   return {
