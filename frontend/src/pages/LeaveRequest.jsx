@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { leaveService } from "../services/leaveService";
 import { useAuth } from "../context/AuthContext";
 import LeaveBalanceCard from "../components/LeaveBalanceCard";
+import SalaryEvaluationCard from "../components/SalaryEvaluationCard";
 import ThaiDatePicker from "../components/ThaiDatePicker";
 import OfficialTemplateViewerModal from "../components/OfficialTemplateViewerModal";
 import { calculateDays, toISODateString } from "../utils/dateUtils";
@@ -13,6 +14,7 @@ import {
   Paperclip,
   CheckCircle,
   AlertCircle,
+  AlertTriangle,
   FileText,
   Info,
   UploadCloud,
@@ -67,6 +69,7 @@ export default function LeaveRequest() {
   const navigate = useNavigate();
 
   const [balances, setBalances] = useState([]);
+  const [salaryEval, setSalaryEval] = useState(null);
   const [loadingBalances, setLoadingBalances] = useState(true);
 
   // Form State
@@ -129,8 +132,12 @@ export default function LeaveRequest() {
 
   const loadBalances = async () => {
     try {
-      const data = await leaveService.getMyLeaveBalance();
+      const [data, evalRes] = await Promise.all([
+        leaveService.getMyLeaveBalance(),
+        leaveService.getMySalaryEvaluation().catch(() => null),
+      ]);
       setBalances(data);
+      if (evalRes) setSalaryEval(evalRes);
       if (data.length > 0 && !formData.leave_type_id) {
         setFormData((prev) => ({ ...prev, leave_type_id: String(data[0].leave_type_id) }));
       }
@@ -153,6 +160,28 @@ export default function LeaveRequest() {
 
   const selectedBalance = balances.find((b) => String(b.leave_type_id) === String(formData.leave_type_id));
   const isOverBalance = selectedBalance && daysCount > selectedBalance.remaining_days;
+
+  // คำนวณผลกระทบต่อเกณฑ์ประเมินเลื่อนขั้นเงินเดือน (รอบ 6 เดือน: ลาป่วย+ลากิจ ไม่เกิน 8 ครั้ง / 23 วัน)
+  const isSickOrPersonalSelected =
+    selectedBalance?.leave_type_name?.includes("ป่วย") ||
+    selectedBalance?.leave_type_name?.includes("กิจ");
+
+  const targetEvalRound = (() => {
+    if (!salaryEval) return null;
+    if (formData.start_date) {
+      const m = Number(formData.start_date.split("-")[1]);
+      if (m >= 4 && m <= 9) return salaryEval.rounds?.[2] || salaryEval.active;
+      return salaryEval.rounds?.[1] || salaryEval.active;
+    }
+    return salaryEval.active;
+  })();
+
+  const projectedTimes =
+    (targetEvalRound?.sick_personal_times || 0) + (isSickOrPersonalSelected && daysCount > 0 ? 1 : 0);
+  const projectedDays =
+    (targetEvalRound?.sick_personal_days || 0) + (isSickOrPersonalSelected && daysCount > 0 ? daysCount : 0);
+  const willExceedSalaryLeaveLimit =
+    isSickOrPersonalSelected && (projectedTimes > 8 || projectedDays > 23);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -236,6 +265,16 @@ export default function LeaveRequest() {
           </div>
         )}
       </div>
+
+      {/* Salary Evaluation (6-Month Fiscal Round Summary) */}
+      {salaryEval && (
+        <SalaryEvaluationCard
+          evaluation={salaryEval}
+          compact
+          canEditLate={user?.role === "admin" || user?.role === "head" || user?.role === "staff"}
+          onUpdated={setSalaryEval}
+        />
+      )}
 
       {/* Form Card */}
       <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs">
@@ -496,6 +535,24 @@ export default function LeaveRequest() {
               * กรณีลาป่วยตั้งแต่ 3 วันขึ้นไป โปรดแนบใบรับรองแพทย์ตามระเบียบมหาวิทยาลัย
             </p>
           </div>
+
+          {/* Live Salary Evaluation Warning Banner when this request exceeds 8 times / 23 days */}
+          {willExceedSalaryLeaveLimit && (
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-red-700 to-rose-700 text-white border border-red-800 shadow-md flex items-start gap-3">
+              <div className="p-1.5 bg-white/15 rounded-xl shrink-0 mt-0.5">
+                <AlertTriangle className="w-5 h-5 text-amber-300" />
+              </div>
+              <div className="text-xs sm:text-sm space-y-1">
+                <p className="font-extrabold">
+                  แจ้งเตือน: หากลาครั้งนี้ ยอดลาป่วย+ลากิจจะเกินเกณฑ์รอบประเมินเงินเดือน (ถ้าเกินนี้มีผลกับการเลื่อนขั้นเงินเดือน)
+                </p>
+                <p className="text-[11px] sm:text-xs text-red-100">
+                  ยอดรวมหลังอนุมัติใน{targetEvalRound?.label || "รอบประเมิน 6 เดือน"} จะเป็น{" "}
+                  <strong>{projectedTimes} ครั้ง / {projectedDays} วัน</strong> (เกณฑ์ต้องไม่เกิน 8 ครั้ง และไม่เกิน 23 วัน)
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Submit Button */}
           <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">

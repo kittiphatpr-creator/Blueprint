@@ -41,6 +41,25 @@ export const leaveService = {
     return response.data;
   },
 
+  async getMySalaryEvaluation(fiscalYear) {
+    const response = await api.get("/leave-balances/evaluation/me", {
+      params: fiscalYear ? { fiscal_year: fiscalYear } : {},
+    });
+    return response.data;
+  },
+
+  async getUserSalaryEvaluation(userId, fiscalYear) {
+    const response = await api.get(`/leave-balances/evaluation/${userId}`, {
+      params: fiscalYear ? { fiscal_year: fiscalYear } : {},
+    });
+    return response.data;
+  },
+
+  async updateUserLateCount(userId, data) {
+    const response = await api.put(`/leave-balances/evaluation/${userId}/late`, data);
+    return response.data;
+  },
+
   async getLeaveCalendar(params = {}) {
     const response = await api.get("/leave-requests/calendar", { params });
     return response.data;

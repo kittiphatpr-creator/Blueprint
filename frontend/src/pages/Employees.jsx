@@ -7,6 +7,7 @@ import { RoleBadge } from "../components/Badge";
 import Modal from "../components/Modal";
 import LeaveBalanceCard from "../components/LeaveBalanceCard";
 import AdjustLeaveBalanceModal from "../components/AdjustLeaveBalanceModal";
+import SalaryEvaluationCard from "../components/SalaryEvaluationCard";
 import {
   Search,
   Filter,
@@ -88,6 +89,7 @@ export default function Employees() {
   // Modals
   const [viewModalUser, setViewModalUser] = useState(null);
   const [userBalances, setUserBalances] = useState([]);
+  const [userEvaluation, setUserEvaluation] = useState(null);
   const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -140,11 +142,17 @@ export default function Employees() {
   // View Details
   const handleOpenDetail = async (emp) => {
     setViewModalUser(emp);
+    setUserEvaluation(null);
     try {
-      const balances = await leaveService.getUserLeaveBalance(emp.id);
+      const [balances, evalData] = await Promise.all([
+        leaveService.getUserLeaveBalance(emp.id),
+        leaveService.getUserSalaryEvaluation(emp.id).catch(() => null),
+      ]);
       setUserBalances(balances);
+      setUserEvaluation(evalData);
     } catch {
       setUserBalances([]);
+      setUserEvaluation(null);
     }
   };
 
@@ -592,7 +600,7 @@ export default function Employees() {
         isOpen={!!viewModalUser}
         onClose={() => setViewModalUser(null)}
         title="ข้อมูลบุคลากรและยอดวันลา"
-        maxWidth="max-w-xl"
+        maxWidth="max-w-2xl"
       >
         {viewModalUser && (
           <div className="space-y-6">
@@ -656,6 +664,16 @@ export default function Employees() {
                 ))}
               </div>
             </div>
+
+            {/* Salary Evaluation (6-Month Fiscal Round & Late Tracker) */}
+            {userEvaluation && (
+              <SalaryEvaluationCard
+                evaluation={userEvaluation}
+                compact
+                canEditLate={canManageEmployees(user?.role)}
+                onUpdated={setUserEvaluation}
+              />
+            )}
           </div>
         )}
       </Modal>

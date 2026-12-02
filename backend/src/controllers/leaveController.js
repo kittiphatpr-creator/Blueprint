@@ -4,6 +4,7 @@ const {
   sendLeaveApprovedNotification,
   sendLeaveRejectedNotification,
 } = require("../utils/emailService");
+const { getSalaryEvaluation, upsertLateCount } = require("../utils/salaryEvaluation");
 
 async function getMyRequests(req, res) {
   try {
@@ -450,6 +451,48 @@ async function updateBalance(req, res) {
   }
 }
 
+/**
+ * GET /leave-balances/evaluation/me หรือ /leave-balances/evaluation/:userId
+ * ดึงสถิติเกณฑ์ประเมินเลื่อนขั้นเงินเดือน (รอบ 6 เดือน ในปีงบประมาณ 1 ต.ค. - 30 ก.ย.)
+ */
+async function getEvaluation(req, res) {
+  const userId = req.params.userId || req.user.id;
+  const fiscalYear = req.query.fiscal_year ? parseInt(req.query.fiscal_year, 10) : null;
+
+  if (String(userId) !== String(req.user.id) && req.user.role === "lecturer") {
+    return res.status(403).json({ message: "ไม่มีสิทธิ์เข้าถึงข้อมูลบุคลากรท่านอื่น" });
+  }
+
+  try {
+    const data = await getSalaryEvaluation(pool, userId, fiscalYear);
+    res.json(data);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "เกิดข้อผิดพลาดในการดึงข้อมูลเกณฑ์ประเมินเงินเดือน" });
+  }
+}
+
+/**
+ * PUT /leave-balances/evaluation/:userId/late
+ * บันทึก/ปรับจำนวนครั้งการมาสายในรอบประเมินเงินเดือน (สำหรับ Admin / Staff / Head)
+ */
+async function updateLateCount(req, res) {
+  const userId = req.params.userId || req.user.id;
+  const { fiscal_year, round, late_count } = req.body;
+
+  if (!["admin", "staff", "head"].includes(req.user.role)) {
+    return res.status(403).json({ message: "เฉพาะผู้ดูแลระบบ เจ้าหน้าที่ หรือหัวหน้าสาขาเท่านั้นที่บันทึกการมาสายได้" });
+  }
+
+  try {
+    const updated = await upsertLateCount(pool, userId, fiscal_year, round, late_count);
+    res.json({ message: "บันทึกจำนวนครั้งการมาสายเรียบร้อยแล้ว", evaluation: updated });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "เกิดข้อผิดพลาดในการบันทึกจำนวนครั้งการมาสาย" });
+  }
+}
+
 module.exports = {
   getMyRequests,
   getAllRequests,
@@ -459,4 +502,6 @@ module.exports = {
   getBalance,
   getCalendar,
   updateBalance,
+  getEvaluation,
+  updateLateCount,
 };

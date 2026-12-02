@@ -5,6 +5,7 @@ import { dashboardService } from "../services/dashboardService";
 import StatCard from "../components/StatCard";
 import LeaveBalanceCard from "../components/LeaveBalanceCard";
 import AdjustLeaveBalanceModal from "../components/AdjustLeaveBalanceModal";
+import SalaryEvaluationCard from "../components/SalaryEvaluationCard";
 import UserAvatar from "../components/UserAvatar";
 import { LeaveStatusBadge } from "../components/Badge";
 import { formatThaiDate, formatThaiDateTime } from "../utils/dateUtils";
@@ -178,6 +179,17 @@ export default function Dashboard() {
           ))}
         </div>
       </div>
+
+      {/* Salary Evaluation (6-Month Fiscal Round Tracker & Alerts) */}
+      {data?.salary_evaluation && (
+        <SalaryEvaluationCard
+          evaluation={data.salary_evaluation}
+          canEditLate={user?.role === "admin" || user?.role === "head" || user?.role === "staff"}
+          onUpdated={(updatedEval) =>
+            setData((prev) => (prev ? { ...prev, salary_evaluation: updatedEval } : prev))
+          }
+        />
+      )}
 
       {/* Modal: ปรับสิทธิ์วันลา */}
       <AdjustLeaveBalanceModal

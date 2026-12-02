@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { getSalaryEvaluation } = require("../utils/salaryEvaluation");
 
 /**
  * GET /dashboard/summary
@@ -134,6 +135,9 @@ async function getSummary(req, res) {
        LIMIT 3`
     );
 
+    // 9. เกณฑ์ประเมินการเลื่อนขั้นเงินเดือน (รอบ 6 เดือน ในปีงบประมาณ 1 ต.ค. - 30 ก.ย.)
+    const salaryEvaluation = await getSalaryEvaluation(pool, id);
+
     res.json({
       total_employees: totalEmployees,
       total_departments: totalDepartments,
@@ -143,6 +147,7 @@ async function getSummary(req, res) {
       leave_by_type: leaveByTypeRes.rows,
       leaves_today: leavesTodayRes.rows,
       my_balances: myBalancesRes.rows,
+      salary_evaluation: salaryEvaluation,
       recent_leaves: recentLeavesRes.rows,
       recent_announcements: recentAnnouncementsRes.rows,
     });
