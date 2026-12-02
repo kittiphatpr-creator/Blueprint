@@ -66,7 +66,7 @@ export default function OfficialTemplateViewerModal({ isOpen, onClose, doc, user
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs text-slate-700">
-                  <p><strong>หน่วยงาน:</strong> ภาควิชาวิศวกรรมคอมพิวเตอร์ / สำนักงานคณบดี</p>
+                  <p><strong>หน่วยงาน:</strong> {user?.department_name || "สำนักงานคณบดีคณะวิศวกรรมศาสตร์"}</p>
                   <p className="text-right"><strong>วันที่:</strong> {formatThaiDate(new Date())}</p>
                   <p><strong>เรื่อง:</strong> ขออนุมัติเดินทางไปปฏิบัติงาน ประชุมวิชาการ และนำเสนอผลงานวิจัย</p>
                   <p className="text-right"><strong>เรียน:</strong> คณบดีคณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม</p>

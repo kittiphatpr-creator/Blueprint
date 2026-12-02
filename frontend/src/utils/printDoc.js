@@ -248,7 +248,7 @@ export function generateTemplateHTML(doc, user) {
 
       <div class="meta-row">
         <div>
-          <p><strong>หน่วยงาน:</strong> ภาควิชาวิศวกรรมคอมพิวเตอร์ / สำนักงานคณบดี</p>
+          <p><strong>หน่วยงาน:</strong> ${user?.department_name || "สำนักงานคณบดีคณะวิศวกรรมศาสตร์"}</p>
           <p><strong>เรื่อง:</strong> ขออนุมัติเดินทางไปปฏิบัติงาน ประชุมวิชาการ และนำเสนอผลงานวิจัย</p>
         </div>
         <div style="text-align: right;">
