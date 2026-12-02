@@ -187,10 +187,17 @@ async function buildEvaluationExcelBuffer(pool, options = {}) {
     },
   });
 
+  // คำนวณความกว้างช่อง "ชื่อ - สกุล" ให้กว้างพอดีกับชื่อที่ยาวที่สุด (ขั้นต่ำ 44)
+  const longestNameLen = users.reduce(
+    (max, u) => Math.max(max, String(u.full_name || "").length),
+    0
+  );
+  const nameColWidth = Math.max(44, longestNameLen + 12);
+
   // Column Widths (16 columns: A to P)
   sheet.columns = [
-    { key: "no", width: 7 },         // A: ลำดับ
-    { key: "name", width: 28 },      // B: ชื่อ - สกุล
+    { key: "no", width: 7 },              // A: ลำดับ
+    { key: "name", width: nameColWidth }, // B: ชื่อ - สกุล (ขยายกว้างพิเศษรองรับชื่อ-ตำแหน่งยาว)
     { key: "sick_cnt", width: 6 },   // C: ลาป่วย ครั้ง
     { key: "sick_day", width: 18 },  // D: ลาป่วย วัน
     { key: "per_cnt", width: 6 },    // E: ลากิจ ครั้ง
@@ -375,6 +382,7 @@ async function buildEvaluationExcelBuffer(pool, options = {}) {
       cell.alignment = {
         horizontal: c === 2 ? "left" : "center",
         vertical: "middle",
+        indent: c === 2 ? 1 : 0,
         wrapText: c === 16,
       };
       cell.border = thinBorder;
