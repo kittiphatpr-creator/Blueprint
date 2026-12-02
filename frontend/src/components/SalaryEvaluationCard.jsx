@@ -9,6 +9,7 @@ import {
   TrendingUp,
   Plus,
   Minus,
+  Download,
 } from "lucide-react";
 
 /**
@@ -25,6 +26,24 @@ export default function SalaryEvaluationCard({
   const [evalData, setEvalData] = useState(evaluation || null);
   const [selectedRound, setSelectedRound] = useState(evaluation?.current_round || 1);
   const [savingLate, setSavingLate] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
+
+  const handleExportRoundExcel = async () => {
+    if (exportingExcel) return;
+    setExportingExcel(true);
+    try {
+      await leaveService.downloadEvaluationExcel({
+        fiscal_year: evalData.fiscal_year,
+        round: selectedRound,
+        scope: canEditLate ? "all" : "me",
+      });
+    } catch (err) {
+      console.error("Failed to export evaluation excel:", err);
+      alert("เกิดข้อผิดพลาดในการส่งออกไฟล์ Excel");
+    } finally {
+      setExportingExcel(false);
+    }
+  };
 
   useEffect(() => {
     if (evaluation) {
@@ -152,35 +171,48 @@ export default function SalaryEvaluationCard({
             </div>
           </div>
 
-          {/* Round Switcher (รอบที่ 1 / รอบที่ 2) */}
-          <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200/80 self-start sm:self-auto">
-            {[1, 2].map((r) => {
-              const info = evalData.rounds?.[r];
-              const isSelected = selectedRound === r;
-              const isCurrent = evalData.current_round === r;
-              return (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setSelectedRound(r)}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
-                    isSelected
-                      ? "bg-red-800 text-white shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <span>{info?.shortLabel || `รอบที่ ${r}`}</span>
-                  {isCurrent && (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isSelected ? "bg-amber-300" : "bg-red-600"
-                      }`}
-                      title="รอบปัจจุบัน"
-                    />
-                  )}
-                </button>
-              );
-            })}
+          {/* Round Switcher (รอบที่ 1 / รอบที่ 2) + Export Excel */}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+              {[1, 2].map((r) => {
+                const info = evalData.rounds?.[r];
+                const isSelected = selectedRound === r;
+                const isCurrent = evalData.current_round === r;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setSelectedRound(r)}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                      isSelected
+                        ? "bg-red-800 text-white shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <span>{info?.shortLabel || `รอบที่ ${r}`}</span>
+                    {isCurrent && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isSelected ? "bg-amber-300" : "bg-red-600"
+                        }`}
+                        title="รอบปัจจุบัน"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleExportRoundExcel}
+              disabled={exportingExcel}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-xl text-[11px] font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
+              title="ส่งออกแบบสรุปสถิติการขาด ลา มาสาย เป็นไฟล์ Excel (.xlsx)"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{exportingExcel ? "กำลังสร้าง..." : "ส่งออก Excel"}</span>
+            </button>
           </div>
         </div>
 

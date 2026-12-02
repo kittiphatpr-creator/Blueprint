@@ -5,6 +5,7 @@ const { requireAuth } = require("../middleware/auth");
 
 router.use(requireAuth);
 
+router.get("/evaluation-report/excel", leaveController.exportEvaluationExcel);
 router.get("/evaluation/me", leaveController.getEvaluation);
 router.get("/evaluation/:userId", leaveController.getEvaluation);
 router.put("/evaluation/:userId/late", leaveController.updateLateCount);

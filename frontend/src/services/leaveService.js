@@ -60,6 +60,35 @@ export const leaveService = {
     return response.data;
   },
 
+  async downloadEvaluationExcel(params = {}) {
+    const response = await api.get("/leave-balances/evaluation-report/excel", {
+      params,
+      responseType: "blob",
+    });
+
+    // ดึงชื่อไฟล์จาก Content-Disposition หรือตั้งค่าเริ่มต้น
+    let filename = "แบบสรุปสถิติการขาด_ลา_มาสาย_มกส.xlsx";
+    const disposition = response.headers?.["content-disposition"];
+    if (disposition) {
+      const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+      if (utf8Match && utf8Match[1]) {
+        filename = decodeURIComponent(utf8Match[1]);
+      }
+    }
+
+    const blob = new Blob([response.data], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  },
+
   async getLeaveCalendar(params = {}) {
     const response = await api.get("/leave-requests/calendar", { params });
     return response.data;

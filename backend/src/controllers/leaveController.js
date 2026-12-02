@@ -5,6 +5,7 @@ const {
   sendLeaveRejectedNotification,
 } = require("../utils/emailService");
 const { getSalaryEvaluation, upsertLateCount } = require("../utils/salaryEvaluation");
+const { buildEvaluationExcelBuffer } = require("../utils/exportEvaluationExcel");
 
 async function getMyRequests(req, res) {
   try {
@@ -493,6 +494,42 @@ async function updateLateCount(req, res) {
   }
 }
 
+/**
+ * GET /leave-balances/evaluation-report/excel?fiscal_year=&round=&scope=all|me&department_id=
+ * ส่งออกไฟล์ Excel (.xlsx) แบบสรุปและรายงานสถิติ การขาด ลา มาสาย ตามรอบการประเมินผลการปฏิบัติงาน
+ */
+async function exportEvaluationExcel(req, res) {
+  const { fiscal_year, round, scope = "all", department_id } = req.query;
+
+  try {
+    const meRes = await pool.query("SELECT id, full_name, role, department_id FROM users WHERE id = $1", [
+      req.user.id,
+    ]);
+    const meUser = meRes.rows[0] || req.user;
+
+    const { buffer, filename } = await buildEvaluationExcelBuffer(pool, {
+      fiscalYear: fiscal_year,
+      round,
+      scope,
+      requestUser: meUser,
+      departmentId: department_id || null,
+    });
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="leave_evaluation_report.xlsx"; filename*=UTF-8''${encodeURIComponent(filename)}`
+    );
+    res.send(Buffer.from(buffer));
+  } catch (err) {
+    console.error("Export evaluation excel error:", err);
+    res.status(500).json({ message: "เกิดข้อผิดพลาดในการสร้างไฟล์รายงาน Excel" });
+  }
+}
+
 module.exports = {
   getMyRequests,
   getAllRequests,
@@ -504,4 +541,5 @@ module.exports = {
   updateBalance,
   getEvaluation,
   updateLateCount,
+  exportEvaluationExcel,
 };

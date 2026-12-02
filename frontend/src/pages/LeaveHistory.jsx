@@ -71,11 +71,21 @@ export default function LeaveHistory() {
     return r.status === filterStatus;
   });
 
-  const handleExportCSV = () => {
-    exportLeaveRequestsToCSV(
-      filteredRequests,
-      `ประวัติการลา_${user?.full_name || "บุคลากร"}_มกส.csv`
-    );
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportCSV = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await leaveService.downloadEvaluationExcel({
+        scope: user?.role === "lecturer" ? "me" : "all",
+      });
+    } catch (err) {
+      console.error("Export Excel error:", err);
+      alert("เกิดข้อผิดพลาดในการส่งออกไฟล์ Excel กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -90,15 +100,14 @@ export default function LeaveHistory() {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-          {requests.length > 0 && (
-            <button
-              onClick={handleExportCSV}
-              className="flex items-center gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold rounded-xl text-xs sm:text-sm shadow-xs transition"
-            >
-              <Download className="w-4 h-4 text-emerald-600" />
-              <span>ส่งออก Excel</span>
-            </button>
-          )}
+          <button
+            onClick={handleExportCSV}
+            disabled={exporting}
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold rounded-xl text-xs sm:text-sm shadow-xs transition cursor-pointer disabled:opacity-50"
+          >
+            <Download className="w-4 h-4 text-emerald-600" />
+            <span>{exporting ? "กำลังสร้าง Excel..." : "ส่งออก Excel"}</span>
+          </button>
 
           <Link
             to="/leave-request"

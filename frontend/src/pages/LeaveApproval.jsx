@@ -125,11 +125,22 @@ export default function LeaveApproval() {
     }
   };
 
-  const handleExportCSV = () => {
-    exportLeaveRequestsToCSV(
-      requests,
-      `รายงานคำขอลางาน_${user?.department_name || "คณะวิศวกรรมศาสตร์"}_มกส.csv`
-    );
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportCSV = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await leaveService.downloadEvaluationExcel({
+        scope: "all",
+        department_id: selectedDept || undefined,
+      });
+    } catch (err) {
+      console.error("Export Excel error:", err);
+      alert("เกิดข้อผิดพลาดในการส่งออกไฟล์ Excel กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -147,15 +158,14 @@ export default function LeaveApproval() {
           </p>
         </div>
 
-        {requests.length > 0 && (
-          <button
-            onClick={handleExportCSV}
-            className="flex items-center gap-2 px-4 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white font-bold rounded-xl text-xs sm:text-sm shadow-md shadow-emerald-900/20 transition self-start sm:self-auto cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
-            <span>ส่งออกรายงาน Excel/CSV</span>
-          </button>
-        )}
+        <button
+          onClick={handleExportCSV}
+          disabled={exporting}
+          className="flex items-center gap-2 px-4 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white font-bold rounded-xl text-xs sm:text-sm shadow-md shadow-emerald-900/20 transition self-start sm:self-auto cursor-pointer disabled:opacity-50"
+        >
+          <Download className="w-4 h-4" />
+          <span>{exporting ? "กำลังสร้าง Excel..." : "ส่งออกรายงาน Excel"}</span>
+        </button>
       </div>
 
       {/* Message Toast */}
