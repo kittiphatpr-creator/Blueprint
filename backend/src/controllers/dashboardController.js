@@ -136,7 +136,12 @@ async function getSummary(req, res) {
     );
 
     // 9. เกณฑ์ประเมินการเลื่อนขั้นเงินเดือน (รอบ 6 เดือน ในปีงบประมาณ 1 ต.ค. - 30 ก.ย.)
-    const salaryEvaluation = await getSalaryEvaluation(pool, id);
+    let salaryEvaluation = null;
+    try {
+      salaryEvaluation = await getSalaryEvaluation(pool, id);
+    } catch (evalErr) {
+      console.error("Salary evaluation summary error:", evalErr.message);
+    }
 
     res.json({
       total_employees: totalEmployees,

@@ -85,15 +85,15 @@ async function computeRoundStats(pool, userId, fiscalYear, round) {
   const range = getRoundRange(fiscalYear, round);
 
   const leaveRes = await pool.query(
-    `SELECT COUNT(*)::int AS leave_times,
-            COALESCE(SUM(lr.days_count), 0)::float AS leave_days
+    `SELECT COUNT(*) AS leave_times,
+            COALESCE(SUM(lr.days_count), 0) AS leave_days
      FROM leave_requests lr
      JOIN leave_types lt ON lt.id = lr.leave_type_id
      WHERE lr.user_id = $1
        AND lr.status = 'approved'
        AND (lt.name LIKE '%ป่วย%' OR lt.name LIKE '%กิจ%')
-       AND lr.start_date >= $2::date
-       AND lr.start_date <= $3::date`,
+       AND substr(CAST(lr.start_date AS TEXT), 1, 10) >= $2
+       AND substr(CAST(lr.start_date AS TEXT), 1, 10) <= $3`,
     [userId, range.startDate, range.endDate]
   );
 

@@ -126,40 +126,40 @@ async function buildEvaluationExcelBuffer(pool, options = {}) {
   );
   const users = usersRes.rows;
 
-  // 2. ดึงใบลาที่อนุมัติแล้วในช่วงรอบประเมิน 6 เดือน
-  const userIds = users.map((u) => u.id);
+  // 2. ดึงใบลาที่อนุมัติแล้วในช่วงรอบประเมิน 6 เดือน (รองรับทั้ง PostgreSQL และ SQLite)
+  const userIdSet = new Set(users.map((u) => Number(u.id)));
   let leaves = [];
   let lateMap = new Map();
 
-  if (userIds.length > 0) {
+  if (userIdSet.size > 0) {
     const leavesRes = await pool.query(
       `SELECT lr.user_id,
               TO_CHAR(lr.start_date, 'YYYY-MM-DD') AS start_date,
               TO_CHAR(lr.end_date, 'YYYY-MM-DD') AS end_date,
-              lr.days_count::float AS days_count,
+              lr.days_count AS days_count,
               lt.name AS leave_type_name
        FROM leave_requests lr
        JOIN leave_types lt ON lt.id = lr.leave_type_id
        WHERE lr.status = 'approved'
-         AND lr.user_id = ANY($1::int[])
-         AND lr.start_date >= $2::date
-         AND lr.start_date <= $3::date
+         AND substr(CAST(lr.start_date AS TEXT), 1, 10) >= $1
+         AND substr(CAST(lr.start_date AS TEXT), 1, 10) <= $2
        ORDER BY lr.start_date ASC`,
-      [userIds, range.startDate, range.endDate]
+      [range.startDate, range.endDate]
     );
-    leaves = leavesRes.rows;
+    leaves = (leavesRes.rows || []).filter((l) => userIdSet.has(Number(l.user_id)));
 
     try {
       const lateRes = await pool.query(
         `SELECT user_id, late_count
          FROM salary_eval_records
-         WHERE user_id = ANY($1::int[])
-           AND fiscal_year = $2
-           AND round = $3`,
-        [userIds, fiscalYear, round]
+         WHERE fiscal_year = $1
+           AND round = $2`,
+        [fiscalYear, round]
       );
-      for (const r of lateRes.rows) {
-        lateMap.set(Number(r.user_id), Number(r.late_count) || 0);
+      for (const r of lateRes.rows || []) {
+        if (userIdSet.has(Number(r.user_id))) {
+          lateMap.set(Number(r.user_id), Number(r.late_count) || 0);
+        }
       }
     } catch {
       // ignore if table not ready

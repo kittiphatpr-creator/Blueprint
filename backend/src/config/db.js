@@ -15,7 +15,8 @@ if (process.env.DATABASE_URL) {
     ssl: process.env.DATABASE_URL.includes("sslmode=disable") || process.env.DATABASE_URL.includes("localhost")
       ? false
       : { rejectUnauthorized: false },
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 15000,
+    idleTimeoutMillis: 30000,
   });
 } else {
   pgPool = new Pool({
@@ -126,7 +127,51 @@ function initSqlite() {
       related_id INTEGER,
       created_at DATETIME DEFAULT (datetime('now', 'localtime'))
     );
+
+    CREATE TABLE IF NOT EXISTS salary_eval_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      fiscal_year INTEGER NOT NULL,
+      round INTEGER NOT NULL,
+      late_count INTEGER NOT NULL DEFAULT 0,
+      updated_at DATETIME DEFAULT (datetime('now', 'localtime')),
+      UNIQUE (user_id, fiscal_year, round)
+    );
   `);
+
+  // Ensure the 6 official KSU departments and official leave form always exist in SQLite too
+  try {
+    sqliteDb.exec(`
+      INSERT INTO departments (id, name) VALUES
+        (1, 'สาขาวิชาวิศวกรรมคอมพิวเตอร์และระบบอัตโนมัติ'),
+        (2, 'สาขาวิชาวิศวกรรมโลจิสติกส์และเทคโนโลยีขนส่ง'),
+        (3, 'สาขาวิชาวิศวกรรมอุตสาหการ'),
+        (4, 'สาขาวิชาวิศวกรรมเครื่องกล'),
+        (5, 'สาขาวิชานวัตกรรมการออกแบบและสถาปัตยกรรม'),
+        (6, 'สาขาวิชาวิศวกรรมเครื่องจักรกลเกษตร')
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name;
+
+      UPDATE leave_types SET name = 'ลาป่วย', max_days_per_year = 30 WHERE id = 1;
+      UPDATE leave_types SET name = 'ลากิจส่วนตัว', max_days_per_year = 15 WHERE id = 2;
+      UPDATE leave_types SET name = 'ลาพักผ่อน', max_days_per_year = 10 WHERE id = 3;
+    `);
+    const formExists = sqliteDb
+      .prepare("SELECT id FROM documents WHERE file_url = 'template://ksu-sick-personal-leave'")
+      .get();
+    if (!formExists) {
+      sqliteDb
+        .prepare(
+          "INSERT INTO documents (user_id, title, file_url, category) VALUES (1, ?, ?, ?)"
+        )
+        .run(
+          "แบบใบลาป่วย / ลาคลอดบุตร / ลากิจส่วนตัว (มหาวิทยาลัยกาฬสินธุ์)",
+          "template://ksu-sick-personal-leave",
+          "แบบฟอร์มการลาและขออนุมัติ"
+        );
+    }
+  } catch (e) {
+    // ignore migration note
+  }
 
   // Migration for existing tables: add attachment_url if missing
   try {
@@ -251,6 +296,13 @@ function transformPgToSqlite(sql, originalParams = []) {
   s = s.replace(/::float/gi, "");
   s = s.replace(/::integer/gi, "");
   s = s.replace(/::int/gi, "");
+  s = s.replace(/::date/gi, "");
+  s = s.replace(/::text/gi, "");
+  s = s.replace(/::numeric/gi, "");
+  s = s.replace(/SERIAL\s+PRIMARY\s+KEY/gi, "INTEGER PRIMARY KEY AUTOINCREMENT");
+
+  // TO_CHAR(col, 'YYYY-MM-DD') -> substr(col, 1, 10)
+  s = s.replace(/TO_CHAR\s*\(\s*([a-zA-Z0-9_.]+)\s*,\s*'YYYY-MM-DD'\s*\)/gi, "substr($1, 1, 10)");
 
   // EXTRACT(YEAR FROM col) -> strftime('%Y', col)
   s = s.replace(/EXTRACT\s*\(\s*YEAR\s+FROM\s+([a-zA-Z0-9_.]+)\s*\)/gi, "cast(strftime('%Y', $1) as integer)");
@@ -431,13 +483,27 @@ async function initPostgres() {
   }
 }
 
-// ทดสอบ Connection ทันทีตอนเริ่มระบบ
+// ทดสอบ Connection ทันทีตอนเริ่มระบบ (หากมี DATABASE_URL ให้ลองใหม่สูงสุด 3 ครั้งก่อน fallback)
 (async function testInit() {
-  try {
-    await pgPool.query("SELECT 1");
-    console.log("✅ เชื่อมต่อฐานข้อมูล PostgreSQL สำเร็จ");
-    await initPostgres();
-  } catch (err) {
+  const maxRetries = process.env.DATABASE_URL ? 3 : 1;
+  let connectedPg = false;
+
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      await pgPool.query("SELECT 1");
+      console.log("✅ เชื่อมต่อฐานข้อมูล PostgreSQL สำเร็จ");
+      await initPostgres();
+      connectedPg = true;
+      break;
+    } catch (err) {
+      console.log(`⚠️ เชื่อมต่อ PostgreSQL ครั้งที่ ${attempt}/${maxRetries} ไม่สำเร็จ:`, err.message);
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+
+  if (!connectedPg) {
     console.log("ℹ️ ไม่พบ PostgreSQL (หรือยังไม่ได้เปิด pgAdmin) -> สลับใช้งาน Local SQLite อัตโนมัติ พร้อมใช้งานทันที!");
     useSqlite = true;
     initSqlite();
