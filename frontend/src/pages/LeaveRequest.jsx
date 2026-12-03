@@ -6,6 +6,7 @@ import LeaveBalanceCard from "../components/LeaveBalanceCard";
 import SalaryEvaluationCard from "../components/SalaryEvaluationCard";
 import ThaiDatePicker from "../components/ThaiDatePicker";
 import OfficialTemplateViewerModal from "../components/OfficialTemplateViewerModal";
+import Modal from "../components/Modal";
 import { calculateDays, toISODateString } from "../utils/dateUtils";
 import {
   FilePlus2,
@@ -86,6 +87,7 @@ export default function LeaveRequest() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState({ text: "", type: "" });
   const [showOfficialForm, setShowOfficialForm] = useState(false);
+  const [showOverLimitModal, setShowOverLimitModal] = useState(false);
 
   // File Upload State
   const [attachmentMode, setAttachmentMode] = useState("file"); // "file" | "url"
@@ -183,21 +185,8 @@ export default function LeaveRequest() {
   const willExceedSalaryLeaveLimit =
     isSickOrPersonalSelected && (projectedTimes > 8 || projectedDays > 23);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (daysCount <= 0) {
-      setMessage({ text: "ช่วงวันที่ลาไม่ถูกต้อง (วันเริ่มต้นต้องมาก่อนหรือตรงกับวันสิ้นสุด)", type: "error" });
-      return;
-    }
-
-    if (isOverBalance) {
-      setMessage({
-        text: `จำนวนวันลาที่ขอ (${daysCount} วัน) เกินกว่าวันลาคงเหลือ (${selectedBalance.remaining_days} วัน)`,
-        type: "error",
-      });
-      return;
-    }
-
+  const submitLeaveRequest = async () => {
+    setShowOverLimitModal(false);
     setSubmitting(true);
     setMessage({ text: "", type: "" });
 
@@ -227,6 +216,22 @@ export default function LeaveRequest() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (daysCount <= 0) {
+      setMessage({ text: "ช่วงวันที่ลาไม่ถูกต้อง (วันเริ่มต้นต้องมาก่อนหรือตรงกับวันสิ้นสุด)", type: "error" });
+      return;
+    }
+
+    // หากลาเกินเกณฑ์รอบประเมินเงินเดือน หรือเกินสิทธิ์วันลาคงเหลือ -> เด้งกล่องข้อความแจ้งเตือนให้ยืนยันก่อนส่ง (แต่ยังสามารถส่งลาเกินได้)
+    if (willExceedSalaryLeaveLimit || isOverBalance) {
+      setShowOverLimitModal(true);
+      return;
+    }
+
+    await submitLeaveRequest();
   };
 
   return (
@@ -393,7 +398,9 @@ export default function LeaveRequest() {
                     isOverBalance ? "text-rose-600" : "text-emerald-600"
                   }`}
                 >
-                  {isOverBalance ? "สิทธิ์ไม่เพียงพอ" : `${Number(selectedBalance.remaining_days - daysCount)} วัน`}
+                  {isOverBalance
+                    ? `เกินสิทธิ์ ${Number(daysCount - selectedBalance.remaining_days)} วัน (ยังสามารถยื่นลาได้)`
+                    : `${Number(selectedBalance.remaining_days - daysCount)} วัน`}
                 </span>
               </div>
             )}
@@ -565,8 +572,8 @@ export default function LeaveRequest() {
             </button>
             <button
               type="submit"
-              disabled={submitting || isOverBalance || daysCount <= 0}
-              className="px-6 py-2.5 bg-red-800 hover:bg-red-900 text-white font-bold rounded-xl text-sm shadow-md shadow-red-900/20 transition disabled:opacity-50 flex items-center gap-2"
+              disabled={submitting || daysCount <= 0}
+              className="px-6 py-2.5 bg-red-800 hover:bg-red-900 text-white font-bold rounded-xl text-sm shadow-md shadow-red-900/20 transition disabled:opacity-50 flex items-center gap-2 cursor-pointer"
             >
               {submitting ? (
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -592,6 +599,67 @@ export default function LeaveRequest() {
         }}
         user={user}
       />
+
+      {/* กล่องข้อความแจ้งเตือนเมื่อลาเกินเกณฑ์รอบประเมินเงินเดือน หรือเกินสิทธิ์วันลา */}
+      <Modal
+        isOpen={showOverLimitModal}
+        onClose={() => setShowOverLimitModal(false)}
+        title="แจ้งเตือนการลาเกินเกณฑ์"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-col items-center text-center pt-1">
+            <div className="w-14 h-14 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center mb-3 shadow-inner">
+              <AlertTriangle className="w-8 h-8" />
+            </div>
+            <h3 className="text-base sm:text-lg font-extrabold text-red-800 leading-snug">
+              หากลาครั้งนี้ ยอดลาป่วย+ลากิจจะเกินเกณฑ์รอบประเมินเงินเดือน
+            </h3>
+            <p className="text-xs sm:text-sm font-bold text-rose-600 mt-1">
+              *ถ้าเกินนี้มีผลกับการเลื่อนขั้นเงินเดือน
+            </p>
+          </div>
+
+          <div className="bg-red-50/80 border border-red-200 rounded-2xl p-3.5 text-xs text-slate-700 space-y-1.5">
+            {willExceedSalaryLeaveLimit && (
+              <p>
+                • ยอดรวมลาป่วย+ลากิจใน{targetEvalRound?.label || "รอบประเมิน 6 เดือน"} จะเป็น{" "}
+                <strong className="text-red-700">
+                  {projectedTimes} ครั้ง / {projectedDays} วัน
+                </strong>{" "}
+                (เกณฑ์ไม่เกิน 8 ครั้ง และไม่เกิน 23 วัน)
+              </p>
+            )}
+            {isOverBalance && selectedBalance && (
+              <p>
+                • จำนวนวันลาที่ขอ (<strong className="text-red-700">{daysCount} วัน</strong>) เกินวันลาคงเหลือประจำปี (
+                <strong>{Number(selectedBalance.remaining_days)} วัน</strong>)
+              </p>
+            )}
+            <p className="text-slate-500 pt-1">
+              คุณยังสามารถยืนยันส่งคำขอลางานนี้ได้ตามปกติ เพื่อให้ผู้บังคับบัญชาพิจารณาอนุมัติ
+            </p>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setShowOverLimitModal(false)}
+              className="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer"
+            >
+              กลับไปแก้ไข
+            </button>
+            <button
+              type="button"
+              onClick={submitLeaveRequest}
+              disabled={submitting}
+              className="px-5 py-2.5 bg-red-800 hover:bg-red-900 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-red-900/20 transition cursor-pointer disabled:opacity-50"
+            >
+              {submitting ? "กำลังส่งคำขอ..." : "รับทราบและยืนยันส่งคำขอลา"}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
