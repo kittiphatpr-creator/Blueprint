@@ -136,11 +136,11 @@ function buildCrimsonEmailTemplate({
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   </head>
-  <body style="margin: 0; padding: 0; background-color: #fdf2f2; font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Tahoma, sans-serif; color: #1e293b;">
-    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #fdf2f2; padding: 20px 12px;">
+  <body style="margin: 0; padding: 0; background-color: #fdf2f2; font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Tahoma, sans-serif; color: #1e293b; -webkit-text-size-adjust: 100%;">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #fdf2f2; padding: 14px 8px;">
       <tr>
         <td align="center">
-          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width: 560px; background-color: #ffffff; border-radius: 22px; overflow: hidden; border: 1px solid #fecaca; box-shadow: 0 10px 30px rgba(127, 29, 29, 0.12);">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width: 520px; width: 100%; background-color: #ffffff; border-radius: 20px; overflow: hidden; border: 1px solid #fecaca; box-shadow: 0 10px 30px rgba(127, 29, 29, 0.12);">
             
             <!-- Top Gold Accent Strip -->
             <tr>
@@ -149,40 +149,44 @@ function buildCrimsonEmailTemplate({
 
             <!-- Crimson Hero Header -->
             <tr>
-              <td style="background: linear-gradient(135deg, #5c0b16 0%, #8f1120 55%, #b91c1c 100%); padding: 28px 24px 26px; text-align: center; color: #ffffff;">
-                <!-- Emblem Circle -->
-                <div style="width: 58px; height: 58px; margin: 0 auto 12px; background-color: #ffffff; border-radius: 50%; padding: 5px; box-shadow: 0 4px 14px rgba(0,0,0,0.22); line-height: 48px;">
-                  <img src="${APP_URL}/logo.png" alt="มกส." width="48" height="48" style="display: block; width: 48px; height: 48px; object-fit: contain; margin: 0 auto; border-radius: 50%;" />
-                </div>
+              <td align="center" style="background: linear-gradient(135deg, #5c0b16 0%, #8f1120 55%, #b91c1c 100%); padding: 24px 16px 22px; text-align: center; color: #ffffff;">
+                <!-- Emblem Circle (Table-centered 100% dead-center on iOS/Android Gmail) -->
+                <table role="presentation" cellpadding="0" cellspacing="0" align="center" width="66" height="66" style="margin: 0 auto 12px; width: 66px; height: 66px; background-color: #ffffff; border-radius: 50%; box-shadow: 0 4px 14px rgba(0,0,0,0.22);">
+                  <tr>
+                    <td align="center" valign="middle" width="66" height="66" style="text-align: center; vertical-align: middle; padding: 0;">
+                      <img src="${APP_URL}/logo.png" alt="มกส." width="52" height="52" style="display: block; width: 52px; height: 52px; margin: 0 auto; border: 0; outline: none;" />
+                    </td>
+                  </tr>
+                </table>
 
                 <!-- Status Pill -->
                 <div style="display: inline-block; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; border-radius: 999px; padding: 4px 14px; margin-bottom: 10px;">
-                  <span style="color: #fef3c7; font-size: 12px; font-weight: 700; letter-spacing: 0.3px;">${badgeText}</span>
+                  <span style="color: #fef3c7; font-size: 12px; font-weight: 700; letter-spacing: 0.2px;">${badgeText}</span>
                 </div>
 
-                <h1 style="margin: 0; font-size: 21px; font-weight: 800; line-height: 1.35; color: #ffffff; letter-spacing: -0.2px;">
+                <h1 style="margin: 0; font-size: 18px; font-weight: 800; line-height: 1.4; color: #ffffff; word-break: break-word;">
                   ${headline}
                 </h1>
-                <p style="margin: 6px 0 0; font-size: 13px; color: #fecdd3; font-weight: 500;">
-                  คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม • มหาวิทยาลัยกาฬสินธุ์
+                <p style="margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: #fecdd3; font-weight: 500;">
+                  คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม<br/>มหาวิทยาลัยกาฬสินธุ์
                 </p>
               </td>
             </tr>
 
             <!-- Main Content -->
             <tr>
-              <td style="padding: 26px 24px 24px;">
-                <h2 style="margin: 0 0 10px; font-size: 17px; font-weight: 800; color: #111827;">
+              <td style="padding: 20px 16px 20px;">
+                <h2 style="margin: 0 0 8px; font-size: 16px; font-weight: 800; color: #111827; line-height: 1.4;">
                   ${greeting}
                 </h2>
-                <p style="margin: 0 0 20px; font-size: 14.5px; line-height: 1.65; color: #475569;">
+                <p style="margin: 0 0 18px; font-size: 13.5px; line-height: 1.6; color: #475569;">
                   ${introHtml}
                 </p>
 
                 <!-- Crimson-Accented Detail Card -->
-                <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #fff5f5; border: 1px solid #fecaca; border-left: 4px solid #991b1b; border-radius: 14px; margin-bottom: 24px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #fff5f5; border: 1px solid #fecaca; border-left: 4px solid #991b1b; border-radius: 14px; margin-bottom: 20px;">
                   <tr>
-                    <td style="padding: 14px 18px;">
+                    <td style="padding: 10px 14px;">
                       <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
                         ${rowsHtml}
                       </table>
@@ -193,9 +197,9 @@ function buildCrimsonEmailTemplate({
                 <!-- Crimson CTA Button -->
                 <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
                   <tr>
-                    <td align="center" style="padding: 4px 0 6px;">
+                    <td align="center" style="padding: 2px 0 4px;">
                       <a href="${ctaUrl}"
-                         style="display: inline-block; background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 100%); color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14.5px; padding: 13px 32px; border-radius: 12px; box-shadow: 0 6px 16px rgba(153, 27, 27, 0.28); letter-spacing: 0.2px;">
+                         style="display: inline-block; background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 100%); color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 24px; border-radius: 12px; box-shadow: 0 6px 16px rgba(153, 27, 27, 0.25);">
                         ${ctaText} &rarr;
                       </a>
                     </td>
@@ -206,11 +210,11 @@ function buildCrimsonEmailTemplate({
 
             <!-- Brand Footer -->
             <tr>
-              <td style="background-color: #fff1f2; padding: 16px 24px; text-align: center; border-top: 1px solid #fecdd3;">
-                <p style="margin: 0; font-size: 12px; font-weight: 700; color: #881337;">
+              <td style="background-color: #fff1f2; padding: 14px 16px; text-align: center; border-top: 1px solid #fecdd3;">
+                <p style="margin: 0; font-size: 11.5px; font-weight: 700; color: #881337;">
                   ระบบสารสนเทศบุคลากรและการลางานออนไลน์ (Paperless HR)
                 </p>
-                <p style="margin: 4px 0 0; font-size: 11px; color: #9f1239; opacity: 0.8;">
+                <p style="margin: 4px 0 0; font-size: 11px; color: #9f1239; opacity: 0.85; line-height: 1.45;">
                   คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม มหาวิทยาลัยกาฬสินธุ์<br/>
                   อีเมลนี้เป็นการแจ้งเตือนอัตโนมัติ กรุณาอย่าตอบกลับ
                 </p>
