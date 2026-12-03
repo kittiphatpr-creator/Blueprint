@@ -93,9 +93,8 @@ function formatThaiDate(dateStr) {
 
 function formatThaiDateRange(startDate, endDate) {
   const s = formatThaiDate(startDate);
-  const e = formatThaiDate(endDate);
-  if (!endDate || s === e) return s;
-  return `${s} – ${e}`;
+  const e = formatThaiDate(endDate || startDate);
+  return `<span style="white-space: nowrap;">${s}</span><br/><span style="white-space: nowrap;">- ${e}</span>`;
 }
 
 /**
@@ -119,10 +118,10 @@ function buildCrimsonEmailTemplate({
       const borderBottom = isLast ? "none" : "1px dashed #fecaca";
       return `
         <tr>
-          <td style="padding: 10px 12px 10px 0; color: #7f1d1d; font-size: 13.5px; font-weight: 600; white-space: nowrap; vertical-align: top; width: 108px; border-bottom: ${borderBottom};">
-            ${r.label}
+          <td style="padding: 10px 12px 10px 0; color: #7f1d1d; font-size: 13.5px; font-weight: 700; white-space: nowrap; vertical-align: top; width: 1%; border-bottom: ${borderBottom};">
+            <span style="white-space: nowrap; display: inline-block;">${r.label}:</span>
           </td>
-          <td style="padding: 10px 0; color: ${r.valueColor || "#1e293b"}; font-size: 14px; font-weight: ${r.bold ? "700" : "500"}; line-height: 1.5; vertical-align: top; border-bottom: ${borderBottom};">
+          <td style="padding: 10px 0; color: ${r.valueColor || "#1e293b"}; font-size: 14px; font-weight: ${r.bold ? "700" : "500"}; line-height: 1.55; vertical-align: top; border-bottom: ${borderBottom};">
             ${r.value}
           </td>
         </tr>
@@ -287,7 +286,8 @@ async function sendLeaveRejectedNotification({ to, applicantName, approverName, 
     introHtml: `คำขอยื่นลาของคุณ <strong style="color: #b91c1c;">ไม่ได้รับการอนุมัติ</strong> โดย <strong style="color: #111827;">${approverName}</strong> รายละเอียดดังนี้`,
     rows: [
       { label: "ประเภทการลา", value: leaveType, bold: true, valueColor: "#991b1b" },
-      { label: "ช่วงวันที่ลา", value: `${formatThaiDateRange(startDate, endDate)} (${Number(daysCount)} วัน)`, bold: true },
+      { label: "ช่วงวันที่ลา", value: formatThaiDateRange(startDate, endDate), bold: true },
+      { label: "จำนวนวันลา", value: `${Number(daysCount)} วัน`, bold: true, valueColor: "#991b1b" },
       { label: "สถานะคำขอ", value: "ไม่อนุมัติ", bold: true, valueColor: "#dc2626" },
       { label: "เหตุผลเพิ่มเติม", value: reason || "-", bold: true, valueColor: "#991b1b" },
       { label: "ผู้พิจารณา", value: approverName },
