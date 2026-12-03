@@ -530,12 +530,112 @@ async function exportEvaluationExcel(req, res) {
   }
 }
 
+/**
+ * PATCH /leave-requests/:id/status
+ * อัปเดตสถานะคำขอลา (pending / approved / rejected) พร้อมซิงค์วันลาและแจ้งเตือนผู้ยื่นคำขอ
+ */
+async function updateStatus(req, res) {
+  const { status, note } = req.body;
+  const allowedStatuses = ["pending", "approved", "rejected"];
+
+  if (!allowedStatuses.includes(status)) {
+    return res.status(400).json({ message: "สถานะไม่ถูกต้อง (ต้องเป็น pending, approved หรือ rejected)" });
+  }
+
+  try {
+    let result;
+    if (status === "pending") {
+      result = await pool.query(
+        `UPDATE leave_requests
+         SET status = 'pending', approved_by = NULL, approved_at = NULL, reject_reason = $1
+         WHERE id = $2
+         RETURNING *`,
+        [note || null, req.params.id]
+      );
+    } else if (status === "approved") {
+      result = await pool.query(
+        `UPDATE leave_requests
+         SET status = 'approved', approved_by = $1, approved_at = NOW(), reject_reason = $2
+         WHERE id = $3
+         RETURNING *`,
+        [req.user.id, note || null, req.params.id]
+      );
+    } else {
+      result = await pool.query(
+        `UPDATE leave_requests
+         SET status = 'rejected', approved_by = $1, approved_at = NOW(), reject_reason = $2
+         WHERE id = $3
+         RETURNING *`,
+        [req.user.id, note || "ไม่อนุมัติ", req.params.id]
+      );
+    }
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "ไม่พบคำขอลา" });
+    }
+
+    const leave = result.rows[0];
+    const leaveYear = new Date(leave.start_date).getFullYear();
+
+    // ซิงค์ยอดวันลาที่ใช้จริงใน leave_balances อัตโนมัติ (ทั้งกรณีอนุมัติและย้อนสถานะกลับ)
+    try {
+      await pool.query(
+        `INSERT INTO leave_balances (user_id, leave_type_id, year, total_days, used_days)
+         SELECT $1, $2, $3, lt.max_days_per_year, 0
+         FROM leave_types lt WHERE lt.id = $2
+         ON CONFLICT (user_id, leave_type_id, year) DO NOTHING`,
+        [leave.user_id, leave.leave_type_id, leaveYear]
+      );
+      await pool.query(
+        `UPDATE leave_balances
+         SET used_days = COALESCE((
+           SELECT SUM(lr.days_count)
+           FROM leave_requests lr
+           WHERE lr.user_id = $1
+             AND lr.leave_type_id = $2
+             AND lr.status = 'approved'
+             AND EXTRACT(YEAR FROM lr.start_date) = $3
+         ), 0)
+         WHERE user_id = $1 AND leave_type_id = $2 AND year = $3`,
+        [leave.user_id, leave.leave_type_id, leaveYear]
+      );
+    } catch (syncErr) {
+      console.error("Sync balance on status update:", syncErr.message);
+    }
+
+    // แจ้งเตือนผู้ยื่นคำขอลา
+    const approverRes = await pool.query("SELECT full_name FROM users WHERE id = $1", [req.user.id]);
+    const updaterName = approverRes.rows[0]?.full_name || "ผู้ดูแลระบบ";
+    const statusLabelMap = {
+      pending: "รอการอนุมัติ",
+      approved: "อนุมัติแล้ว",
+      rejected: "ไม่อนุมัติ",
+    };
+
+    await pool.query(
+      `INSERT INTO notifications (user_id, type, message, related_id)
+       VALUES ($1, 'leave_result', $2, $3)`,
+      [
+        leave.user_id,
+        `อัปเดตสถานะคำขอลาเป็น "${statusLabelMap[status]}" โดย ${updaterName}${note ? ` (${note})` : ""}`,
+        leave.id,
+      ]
+    );
+
+    res.json({ message: "อัปเดตสถานะคำขอเรียบร้อยแล้ว", leave });
+  } catch (err) {
+    console.error("Update status error:", err);
+    res.status(500).json({ message: "เกิดข้อผิดพลาดในการอัปเดตสถานะคำขอ" });
+  }
+}
+
 module.exports = {
   getMyRequests,
   getAllRequests,
   create,
   approve,
   reject,
+  updateStatus,
   getBalance,
   getCalendar,
   updateBalance,

@@ -11,6 +11,7 @@ import Profile from "./pages/Profile";
 import Employees from "./pages/Employees";
 import LeaveRequest from "./pages/LeaveRequest";
 import LeaveHistory from "./pages/LeaveHistory";
+import LeaveStatusUpdate from "./pages/LeaveStatusUpdate";
 import LeaveApproval from "./pages/LeaveApproval";
 import LeaveCalendar from "./pages/LeaveCalendar";
 import Announcements from "./pages/Announcements";
@@ -53,6 +54,7 @@ export default function App() {
               <Route path="/leave-request" element={<LeaveRequest />} />
               <Route path="/leave-requests" element={<Navigate to="/leave-approval" replace />} />
               <Route path="/leave-history" element={<LeaveHistory />} />
+              <Route path="/leave-status" element={<LeaveStatusUpdate />} />
               <Route path="/leave-calendar" element={<LeaveCalendar />} />
               <Route path="/announcements" element={<Announcements />} />
               <Route path="/documents" element={<Documents />} />

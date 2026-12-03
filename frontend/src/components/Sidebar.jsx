@@ -6,6 +6,7 @@ import {
   Users,
   FilePlus2,
   History,
+  ClipboardList,
   CheckSquare,
   Calendar,
   BellRing,
@@ -42,6 +43,12 @@ export default function Sidebar({ isOpen, onClose }) {
       name: "ประวัติการลาของฉัน",
       to: "/leave-history",
       icon: History,
+      roles: [ROLES.LECTURER, ROLES.HEAD, ROLES.STAFF, ROLES.ADMIN],
+    },
+    {
+      name: "อัปเดตสถานะคำขอ",
+      to: "/leave-status",
+      icon: ClipboardList,
       roles: [ROLES.LECTURER, ROLES.HEAD, ROLES.STAFF, ROLES.ADMIN],
     },
     {

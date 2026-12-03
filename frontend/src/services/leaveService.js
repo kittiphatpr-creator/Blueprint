@@ -26,6 +26,11 @@ export const leaveService = {
     return response.data;
   },
 
+  async updateLeaveRequestStatus(id, status, note = "") {
+    const response = await api.patch(`/leave-requests/${id}/status`, { status, note });
+    return response.data;
+  },
+
   async getMyLeaveBalance(year) {
     const response = await api.get("/leave-balances/me", { params: { year } });
     return response.data;
