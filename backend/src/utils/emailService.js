@@ -53,7 +53,7 @@ async function sendMail({ to, subject, html, text }) {
     });
 
     const info = await transporter.sendMail({
-      from: `"ระบบบริหารคณะวิศวกรรมศาสตร์" <${SMTP_USER}>`,
+      from: `"คณะวิศวกรรมศาสตร์ มกส." <${SMTP_USER}>`,
       to: recipients,
       subject,
       html,
@@ -69,92 +69,184 @@ async function sendMail({ to, subject, html, text }) {
 }
 
 /**
- * จัดรูปแบบวันที่เป็นภาษาไทย (เช่น 15 พ.ย. 2569)
+ * จัดรูปแบบวันที่เป็นภาษาไทยแบบปลอดภัยจาก Timezone (เช่น 2 ธ.ค. 2569)
  */
 function formatThaiDate(dateStr) {
   if (!dateStr) return "-";
+  const months = [
+    "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+    "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.",
+  ];
   try {
+    const str = String(dateStr).split("T")[0];
+    const parts = str.split("-").map(Number);
+    if (parts.length === 3 && !parts.some(isNaN)) {
+      return `${parts[2]} ${months[parts[1] - 1] || ""} ${parts[0] + 543}`;
+    }
     const d = new Date(dateStr);
-    const months = [
-      "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
-      "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
-    ];
+    if (isNaN(d.getTime())) return String(dateStr);
     return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear() + 543}`;
   } catch {
-    return dateStr;
+    return String(dateStr);
   }
+}
+
+function formatThaiDateRange(startDate, endDate) {
+  const s = formatThaiDate(startDate);
+  const e = formatThaiDate(endDate);
+  if (!endDate || s === e) return s;
+  return `${s} – ${e}`;
+}
+
+/**
+ * โครงสร้างอีเมลธีมสีแดงเลือดหมูพรีเมียม คณะวิศวกรรมศาสตร์ฯ มหาวิทยาลัยกาฬสินธุ์
+ * รองรับหน้าจอมือถือ (Gmail iOS/Android) และคอมพิวเตอร์อย่างสวยงาม
+ */
+function buildCrimsonEmailTemplate({
+  badgeText,
+  badgeBg = "rgba(255,255,255,0.18)",
+  badgeBorder = "rgba(255,255,255,0.35)",
+  headline,
+  greeting,
+  introHtml,
+  rows = [],
+  ctaText,
+  ctaUrl,
+}) {
+  const rowsHtml = rows
+    .map((r, idx) => {
+      const isLast = idx === rows.length - 1;
+      const borderBottom = isLast ? "none" : "1px dashed #fecaca";
+      return `
+        <tr>
+          <td style="padding: 10px 12px 10px 0; color: #7f1d1d; font-size: 13.5px; font-weight: 600; white-space: nowrap; vertical-align: top; width: 108px; border-bottom: ${borderBottom};">
+            ${r.label}
+          </td>
+          <td style="padding: 10px 0; color: ${r.valueColor || "#1e293b"}; font-size: 14px; font-weight: ${r.bold ? "700" : "500"}; line-height: 1.5; vertical-align: top; border-bottom: ${borderBottom};">
+            ${r.value}
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  return `
+  <!DOCTYPE html>
+  <html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  </head>
+  <body style="margin: 0; padding: 0; background-color: #fdf2f2; font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Tahoma, sans-serif; color: #1e293b;">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #fdf2f2; padding: 20px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width: 560px; background-color: #ffffff; border-radius: 22px; overflow: hidden; border: 1px solid #fecaca; box-shadow: 0 10px 30px rgba(127, 29, 29, 0.12);">
+            
+            <!-- Top Gold Accent Strip -->
+            <tr>
+              <td style="height: 5px; background: linear-gradient(90deg, #7f1d1d 0%, #f59e0b 50%, #7f1d1d 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+            </tr>
+
+            <!-- Crimson Hero Header -->
+            <tr>
+              <td style="background: linear-gradient(135deg, #5c0b16 0%, #8f1120 55%, #b91c1c 100%); padding: 28px 24px 26px; text-align: center; color: #ffffff;">
+                <!-- Emblem Circle -->
+                <div style="width: 58px; height: 58px; margin: 0 auto 12px; background-color: #ffffff; border-radius: 50%; padding: 5px; box-shadow: 0 4px 14px rgba(0,0,0,0.22); line-height: 48px;">
+                  <img src="${APP_URL}/logo.png" alt="มกส." width="48" height="48" style="display: block; width: 48px; height: 48px; object-fit: contain; margin: 0 auto; border-radius: 50%;" />
+                </div>
+
+                <!-- Status Pill -->
+                <div style="display: inline-block; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; border-radius: 999px; padding: 4px 14px; margin-bottom: 10px;">
+                  <span style="color: #fef3c7; font-size: 12px; font-weight: 700; letter-spacing: 0.3px;">${badgeText}</span>
+                </div>
+
+                <h1 style="margin: 0; font-size: 21px; font-weight: 800; line-height: 1.35; color: #ffffff; letter-spacing: -0.2px;">
+                  ${headline}
+                </h1>
+                <p style="margin: 6px 0 0; font-size: 13px; color: #fecdd3; font-weight: 500;">
+                  คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม • มหาวิทยาลัยกาฬสินธุ์
+                </p>
+              </td>
+            </tr>
+
+            <!-- Main Content -->
+            <tr>
+              <td style="padding: 26px 24px 24px;">
+                <h2 style="margin: 0 0 10px; font-size: 17px; font-weight: 800; color: #111827;">
+                  ${greeting}
+                </h2>
+                <p style="margin: 0 0 20px; font-size: 14.5px; line-height: 1.65; color: #475569;">
+                  ${introHtml}
+                </p>
+
+                <!-- Crimson-Accented Detail Card -->
+                <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color: #fff5f5; border: 1px solid #fecaca; border-left: 4px solid #991b1b; border-radius: 14px; margin-bottom: 24px;">
+                  <tr>
+                    <td style="padding: 14px 18px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse;">
+                        ${rowsHtml}
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- Crimson CTA Button -->
+                <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+                  <tr>
+                    <td align="center" style="padding: 4px 0 6px;">
+                      <a href="${ctaUrl}"
+                         style="display: inline-block; background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 100%); color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14.5px; padding: 13px 32px; border-radius: 12px; box-shadow: 0 6px 16px rgba(153, 27, 27, 0.28); letter-spacing: 0.2px;">
+                        ${ctaText} &rarr;
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Brand Footer -->
+            <tr>
+              <td style="background-color: #fff1f2; padding: 16px 24px; text-align: center; border-top: 1px solid #fecdd3;">
+                <p style="margin: 0; font-size: 12px; font-weight: 700; color: #881337;">
+                  ระบบสารสนเทศบุคลากรและการลางานออนไลน์ (Paperless HR)
+                </p>
+                <p style="margin: 4px 0 0; font-size: 11px; color: #9f1239; opacity: 0.8;">
+                  คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม มหาวิทยาลัยกาฬสินธุ์<br/>
+                  อีเมลนี้เป็นการแจ้งเตือนอัตโนมัติ กรุณาอย่าตอบกลับ
+                </p>
+              </td>
+            </tr>
+
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+  </html>
+  `;
 }
 
 /**
  * 1. แจ้งเตือนเมื่อมีคำขอลาใหม่ (ส่งถึงหัวหน้าสาขา / ผู้ดูแลระบบ)
  */
 async function sendNewLeaveNotification({ to, applicantName, leaveType, startDate, endDate, daysCount, reason }) {
-  const subject = `[แจ้งเตือนคำขอลาใหม่] ${applicantName} ยื่นขอ${leaveType}`;
-  const html = `
-  <div style="font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b;">
-    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;">
-      
-      <!-- Header -->
-      <div style="background: linear-gradient(135deg, #881337 0%, #be123c 100%); padding: 28px 24px; text-align: center; color: white;">
-        <h2 style="margin: 0; font-size: 20px; font-weight: bold; letter-spacing: -0.5px;">คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม</h2>
-        <p style="margin: 6px 0 0; opacity: 0.9; font-size: 14px;">ระบบสารสนเทศเพื่อการบริหารจัดการบุคลากรและการลา</p>
-      </div>
-
-      <!-- Content -->
-      <div style="padding: 28px 24px;">
-        <div style="display: inline-block; background-color: #fef2f2; border: 1px solid #fee2e2; border-radius: 8px; padding: 6px 14px; margin-bottom: 16px;">
-          <span style="color: #991b1b; font-weight: bold; font-size: 13px;">📝 มีคำขอลาใหม่รอการพิจารณา</span>
-        </div>
-
-        <h3 style="margin: 0 0 16px; color: #0f172a; font-size: 18px;">เรียน ผู้มีอำนาจอนุมัติ / ผู้ดูแลระบบ</h3>
-        <p style="margin: 0 0 20px; color: #475569; font-size: 15px; line-height: 1.6;">
-          มีการยื่นคำขอลาใหม่ในระบบจากบุคลากร รายละเอียดดังนี้ครับ:
-        </p>
-
-        <!-- Data Card -->
-        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin-bottom: 24px;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-            <tr>
-              <td style="padding: 8px 0; color: #64748b; width: 35%;">ผู้ยื่นขอลา:</td>
-              <td style="padding: 8px 0; font-weight: bold; color: #0f172a;">${applicantName}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #64748b;">ประเภทการลา:</td>
-              <td style="padding: 8px 0; font-weight: bold; color: #881337;">${leaveType}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #64748b;">ช่วงวันที่ลา:</td>
-              <td style="padding: 8px 0; color: #0f172a;">${formatThaiDate(startDate)} - ${formatThaiDate(endDate)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #64748b;">จำนวนวันลา:</td>
-              <td style="padding: 8px 0; font-weight: bold; color: #0f172a;">${Number(daysCount)} วัน</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #64748b; vertical-align: top;">เหตุผลการลา:</td>
-              <td style="padding: 8px 0; color: #334155;">${reason || "-"}</td>
-            </tr>
-          </table>
-        </div>
-
-        <!-- Action Button -->
-        <div style="text-align: center; margin: 28px 0 12px;">
-          <a href="${APP_URL}/leave-approval" 
-             style="display: inline-block; background: linear-gradient(135deg, #881337 0%, #be123c 100%); color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 32px; border-radius: 10px; font-size: 15px; box-shadow: 0 4px 12px rgba(136, 19, 55, 0.25);">
-            เข้าสู่ระบบเพื่อพิจารณาอนุมัติ &rarr;
-          </a>
-        </div>
-      </div>
-
-      <!-- Footer -->
-      <div style="background-color: #f1f5f9; padding: 16px 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
-        อีเมลนี้เป็นการแจ้งเตือนอัตโนมัติจากระบบ กรุณาอย่าตอบกลับอีเมลนี้<br/>
-        มหาวิทยาลัยกาฬสินธุ์ • คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม
-      </div>
-
-    </div>
-  </div>
-  `;
+  const subject = `[คำขอลาใหม่] ${applicantName} ยื่นขอ${leaveType}`;
+  const html = buildCrimsonEmailTemplate({
+    badgeText: "คำขอลาใหม่รอการพิจารณา",
+    headline: "มีคำขอลางานใหม่เข้าสู่ระบบ",
+    greeting: "เรียน ผู้มีอำนาจอนุมัติ / ผู้ดูแลระบบ",
+    introHtml: `บุคลากร <strong style="color: #7f1d1d;">${applicantName}</strong> ได้ยื่นคำขอลาใหม่ในระบบ กรุณาตรวจสอบและพิจารณาอนุมัติตามรายละเอียดด้านล่าง`,
+    rows: [
+      { label: "ผู้ยื่นขอลา", value: applicantName, bold: true, valueColor: "#111827" },
+      { label: "ประเภทการลา", value: leaveType, bold: true, valueColor: "#991b1b" },
+      { label: "ช่วงวันที่ลา", value: formatThaiDateRange(startDate, endDate), bold: true },
+      { label: "จำนวนวันลา", value: `${Number(daysCount)} วัน`, bold: true, valueColor: "#991b1b" },
+      { label: "เหตุผลการลา", value: reason || "-" },
+    ],
+    ctaText: "เข้าสู่ระบบเพื่อพิจารณาอนุมัติ",
+    ctaUrl: `${APP_URL}/leave-approval`,
+  });
 
   return sendMail({ to, subject, html });
 }
@@ -164,62 +256,21 @@ async function sendNewLeaveNotification({ to, applicantName, leaveType, startDat
  */
 async function sendLeaveApprovedNotification({ to, applicantName, approverName, leaveType, startDate, endDate, daysCount }) {
   const subject = `[อนุมัติแล้ว] คำขอ${leaveType}ของคุณได้รับการอนุมัติเรียบร้อยแล้ว`;
-  const html = `
-  <div style="font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b;">
-    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;">
-      
-      <!-- Header -->
-      <div style="background: linear-gradient(135deg, #059669 0%, #10b981 100%); padding: 28px 24px; text-align: center; color: white;">
-        <h2 style="margin: 0; font-size: 20px; font-weight: bold;">คำขอลาได้รับการอนุมัติแล้ว ✅</h2>
-        <p style="margin: 6px 0 0; opacity: 0.95; font-size: 14px;">ระบบบริหารจัดการบุคลากรและการลา คณะวิศวกรรมศาสตร์</p>
-      </div>
-
-      <!-- Content -->
-      <div style="padding: 28px 24px;">
-        <h3 style="margin: 0 0 16px; color: #0f172a; font-size: 18px;">เรียน คุณ${applicantName}</h3>
-        <p style="margin: 0 0 20px; color: #475569; font-size: 15px; line-height: 1.6;">
-          คำขอยื่นลาของคุณได้รับการพิจารณาและ <strong style="color: #059669;">อนุมัติเรียบร้อยแล้ว</strong> โดย <strong style="color: #0f172a;">${approverName}</strong>
-        </p>
-
-        <!-- Data Card -->
-        <div style="background-color: #f0fdf4; border: 1px solid #dcfce7; border-radius: 12px; padding: 18px; margin-bottom: 24px;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-            <tr>
-              <td style="padding: 8px 0; color: #166534; width: 35%;">ประเภทการลา:</td>
-              <td style="padding: 8px 0; font-weight: bold; color: #14532d;">${leaveType}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #166534;">ช่วงวันที่ลา:</td>
-              <td style="padding: 8px 0; font-weight: bold; color: #14532d;">${formatThaiDate(startDate)} - ${formatThaiDate(endDate)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #166534;">จำนวนวัน:</td>
-              <td style="padding: 8px 0; font-weight: bold; color: #14532d;">${Number(daysCount)} วัน</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #166534;">ผู้อนุมัติ:</td>
-              <td style="padding: 8px 0; color: #14532d;">${approverName}</td>
-            </tr>
-          </table>
-        </div>
-
-        <!-- Action Button -->
-        <div style="text-align: center; margin: 28px 0 12px;">
-          <a href="${APP_URL}/leave-history" 
-             style="display: inline-block; background: #059669; color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 32px; border-radius: 10px; font-size: 15px; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);">
-            ดูประวัติการลาในระบบ &rarr;
-          </a>
-        </div>
-      </div>
-
-      <!-- Footer -->
-      <div style="background-color: #f1f5f9; padding: 16px 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
-        มหาวิทยาลัยกาฬสินธุ์ • คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม
-      </div>
-
-    </div>
-  </div>
-  `;
+  const html = buildCrimsonEmailTemplate({
+    badgeText: "✓ อนุมัติเรียบร้อยแล้ว",
+    headline: "คำขอลาได้รับการอนุมัติแล้ว",
+    greeting: `เรียน คุณ${applicantName}`,
+    introHtml: `คำขอยื่นลาของคุณได้รับการพิจารณาและ <strong style="color: #991b1b;">อนุมัติเรียบร้อยแล้ว</strong> โดย <strong style="color: #111827;">${approverName}</strong>`,
+    rows: [
+      { label: "ประเภทการลา", value: leaveType, bold: true, valueColor: "#991b1b" },
+      { label: "ช่วงวันที่ลา", value: formatThaiDateRange(startDate, endDate), bold: true, valueColor: "#111827" },
+      { label: "จำนวนวัน", value: `${Number(daysCount)} วัน`, bold: true, valueColor: "#991b1b" },
+      { label: "สถานะคำขอ", value: "อนุมัติเรียบร้อยแล้ว", bold: true, valueColor: "#047857" },
+      { label: "ผู้อนุมัติ", value: approverName, bold: true },
+    ],
+    ctaText: "ดูสถานะและประวัติการลาในระบบ",
+    ctaUrl: `${APP_URL}/leave-status`,
+  });
 
   return sendMail({ to, subject, html });
 }
@@ -229,57 +280,21 @@ async function sendLeaveApprovedNotification({ to, applicantName, approverName, 
  */
 async function sendLeaveRejectedNotification({ to, applicantName, approverName, leaveType, startDate, endDate, daysCount, reason }) {
   const subject = `[แจ้งผลคำขอลา] คำขอ${leaveType}ของคุณไม่ได้รับการอนุมัติ`;
-  const html = `
-  <div style="font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b;">
-    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;">
-      
-      <!-- Header -->
-      <div style="background: linear-gradient(135deg, #e11d48 0%, #be123c 100%); padding: 28px 24px; text-align: center; color: white;">
-        <h2 style="margin: 0; font-size: 20px; font-weight: bold;">ผลการพิจารณาคำขอลา</h2>
-        <p style="margin: 6px 0 0; opacity: 0.95; font-size: 14px;">ระบบบริหารจัดการบุคลากรและการลา คณะวิศวกรรมศาสตร์</p>
-      </div>
-
-      <!-- Content -->
-      <div style="padding: 28px 24px;">
-        <h3 style="margin: 0 0 16px; color: #0f172a; font-size: 18px;">เรียน คุณ${applicantName}</h3>
-        <p style="margin: 0 0 20px; color: #475569; font-size: 15px; line-height: 1.6;">
-          คำขอยื่นลาของคุณ <strong style="color: #e11d48;">ไม่ได้รับการอนุมัติ</strong> โดย <strong style="color: #0f172a;">${approverName}</strong>
-        </p>
-
-        <!-- Data Card -->
-        <div style="background-color: #fff1f2; border: 1px solid #ffe4e6; border-radius: 12px; padding: 18px; margin-bottom: 24px;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-            <tr>
-              <td style="padding: 8px 0; color: #9f1239; width: 35%;">ประเภทการลา:</td>
-              <td style="padding: 8px 0; font-weight: bold; color: #881337;">${leaveType}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #9f1239;">ช่วงวันที่ลา:</td>
-              <td style="padding: 8px 0; color: #881337;">${formatThaiDate(startDate)} - ${formatThaiDate(endDate)} (${Number(daysCount)} วัน)</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; color: #9f1239; vertical-align: top;">เหตุผลที่ไม่อนุมัติ:</td>
-              <td style="padding: 8px 0; font-weight: bold; color: #e11d48;">${reason || "-"}</td>
-            </tr>
-          </table>
-        </div>
-
-        <div style="text-align: center; margin: 28px 0 12px;">
-          <a href="${APP_URL}/leave-history" 
-             style="display: inline-block; background: #475569; color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 32px; border-radius: 10px; font-size: 15px;">
-            เข้าสู่ระบบ &rarr;
-          </a>
-        </div>
-      </div>
-
-      <!-- Footer -->
-      <div style="background-color: #f1f5f9; padding: 16px 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
-        มหาวิทยาลัยกาฬสินธุ์ • คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม
-      </div>
-
-    </div>
-  </div>
-  `;
+  const html = buildCrimsonEmailTemplate({
+    badgeText: "✕ แจ้งผลการพิจารณาคำขอลา",
+    headline: "คำขอลาไม่ได้รับการอนุมัติ",
+    greeting: `เรียน คุณ${applicantName}`,
+    introHtml: `คำขอยื่นลาของคุณ <strong style="color: #b91c1c;">ไม่ได้รับการอนุมัติ</strong> โดย <strong style="color: #111827;">${approverName}</strong> รายละเอียดดังนี้`,
+    rows: [
+      { label: "ประเภทการลา", value: leaveType, bold: true, valueColor: "#991b1b" },
+      { label: "ช่วงวันที่ลา", value: `${formatThaiDateRange(startDate, endDate)} (${Number(daysCount)} วัน)`, bold: true },
+      { label: "สถานะคำขอ", value: "ไม่อนุมัติ", bold: true, valueColor: "#dc2626" },
+      { label: "เหตุผลเพิ่มเติม", value: reason || "-", bold: true, valueColor: "#991b1b" },
+      { label: "ผู้พิจารณา", value: approverName },
+    ],
+    ctaText: "ตรวจสอบรายละเอียดในระบบ",
+    ctaUrl: `${APP_URL}/leave-status`,
+  });
 
   return sendMail({ to, subject, html });
 }

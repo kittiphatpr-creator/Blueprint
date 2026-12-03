@@ -622,6 +622,48 @@ async function updateStatus(req, res) {
       ]
     );
 
+    // ส่งอีเมลแจ้งผลเมื่ออัปเดตเป็นอนุมัติหรือไม่อนุมัติ (เบื้องหลัง ไม่บล็อกหน้าเว็บ)
+    if (status === "approved" || status === "rejected") {
+      (async () => {
+        try {
+          const appRes = await pool.query(
+            `SELECT u.email, u.full_name, lt.name AS leave_type_name
+             FROM users u
+             JOIN leave_types lt ON lt.id = $2
+             WHERE u.id = $1`,
+            [leave.user_id, leave.leave_type_id]
+          );
+          const applicant = appRes.rows[0];
+          if (applicant?.email) {
+            if (status === "approved") {
+              await sendLeaveApprovedNotification({
+                to: applicant.email,
+                applicantName: applicant.full_name,
+                approverName: updaterName,
+                leaveType: applicant.leave_type_name,
+                startDate: leave.start_date,
+                endDate: leave.end_date,
+                daysCount: leave.days_count,
+              });
+            } else {
+              await sendLeaveRejectedNotification({
+                to: applicant.email,
+                applicantName: applicant.full_name,
+                approverName: updaterName,
+                leaveType: applicant.leave_type_name,
+                startDate: leave.start_date,
+                endDate: leave.end_date,
+                daysCount: leave.days_count,
+                reason: note || "ไม่อนุมัติ",
+              });
+            }
+          }
+        } catch (emailErr) {
+          console.error("[Email Notification Error - Update Status]:", emailErr.message);
+        }
+      })();
+    }
+
     res.json({ message: "อัปเดตสถานะคำขอเรียบร้อยแล้ว", leave });
   } catch (err) {
     console.error("Update status error:", err);
