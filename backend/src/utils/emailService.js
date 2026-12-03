@@ -210,12 +210,14 @@ function buildCrimsonEmailTemplate({
 
             <!-- Brand Footer -->
             <tr>
-              <td style="background-color: #fff1f2; padding: 14px 16px; text-align: center; border-top: 1px solid #fecdd3;">
-                <p style="margin: 0; font-size: 11.5px; font-weight: 700; color: #881337;">
+              <td style="background-color: #fff1f2; padding: 14px 10px; text-align: center; border-top: 1px solid #fecdd3;">
+                <p style="margin: 0; font-size: 10.5px; font-weight: 700; color: #881337; white-space: nowrap;">
                   ระบบสารสนเทศบุคลากรและการลางานออนไลน์ (Paperless HR)
                 </p>
-                <p style="margin: 4px 0 0; font-size: 11px; color: #9f1239; opacity: 0.85; line-height: 1.45;">
-                  คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม มหาวิทยาลัยกาฬสินธุ์<br/>
+                <p style="margin: 4px 0 0; font-size: 10px; color: #9f1239; opacity: 0.9; white-space: nowrap;">
+                  คณะวิศวกรรมศาสตร์และเทคโนโลยีอุตสาหกรรม มหาวิทยาลัยกาฬสินธุ์
+                </p>
+                <p style="margin: 3px 0 0; font-size: 10px; color: #9f1239; opacity: 0.8; white-space: nowrap;">
                   อีเมลนี้เป็นการแจ้งเตือนอัตโนมัติ กรุณาอย่าตอบกลับ
                 </p>
               </td>
