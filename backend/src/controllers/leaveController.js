@@ -6,6 +6,40 @@ const {
 } = require("../utils/emailService");
 const { getSalaryEvaluation, upsertLateCount } = require("../utils/salaryEvaluation");
 const { buildEvaluationExcelBuffer } = require("../utils/exportEvaluationExcel");
+const {
+  ensureApprovalTables,
+  getApprovalConfig,
+  saveApprovalConfig,
+  initRequestApprovalSteps,
+  attachApprovalStepsToRequests,
+} = require("../utils/approvalWorkflow");
+
+async function syncUserLeaveBalance(userId, leaveTypeId, leaveYear) {
+  try {
+    await pool.query(
+      `INSERT INTO leave_balances (user_id, leave_type_id, year, total_days, used_days)
+       SELECT $1, $2, $3, lt.max_days_per_year, 0
+       FROM leave_types lt WHERE lt.id = $2
+       ON CONFLICT (user_id, leave_type_id, year) DO NOTHING`,
+      [userId, leaveTypeId, leaveYear]
+    );
+    await pool.query(
+      `UPDATE leave_balances
+       SET used_days = COALESCE((
+         SELECT SUM(lr.days_count)
+         FROM leave_requests lr
+         WHERE lr.user_id = $1
+           AND lr.leave_type_id = $2
+           AND lr.status = 'approved'
+           AND EXTRACT(YEAR FROM lr.start_date) = $3
+       ), 0)
+       WHERE user_id = $1 AND leave_type_id = $2 AND year = $3`,
+      [userId, leaveTypeId, leaveYear]
+    );
+  } catch (err) {
+    console.error("syncUserLeaveBalance error:", err.message);
+  }
+}
 
 async function getMyRequests(req, res) {
   try {
@@ -20,7 +54,8 @@ async function getMyRequests(req, res) {
        ORDER BY lr.created_at DESC`,
       [req.user.id]
     );
-    res.json(result.rows);
+    const enriched = await attachApprovalStepsToRequests(pool, result.rows);
+    res.json(enriched);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "เกิดข้อผิดพลาดในระบบ" });
@@ -29,33 +64,46 @@ async function getMyRequests(req, res) {
 
 /**
  * GET /leave-requests?status=&department_id=
- * head เห็นเฉพาะคำขอของคนในสาขาตัวเอง, staff/admin เห็นทั้งหมด
+ * admin/staff/ผู้ยืนยันในผัง 6 ขั้นตอน เห็นคำขอทั้งหมด, head เห็นคำขอในสาขาตัวเอง
  */
 async function getAllRequests(req, res) {
   const { status, department_id } = req.query;
-  const { role, department_id: myDept } = req.user;
-
-  const conditions = [];
-  const values = [];
-
-  if (status) {
-    values.push(status);
-    conditions.push(`lr.status = $${values.length}`);
-  }
-
-  if (department_id) {
-    values.push(department_id);
-    conditions.push(`u.department_id = $${values.length}`);
-  } else if (role === "head") {
-    if (myDept) {
-      values.push(myDept);
-      conditions.push(`u.department_id = $${values.length}`);
-    }
-  }
-
-  const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const { id: myId, role, department_id: myDept } = req.user;
 
   try {
+    await ensureApprovalTables(pool);
+
+    // ตรวจสอบว่าผู้ใช้เป็นผู้ยืนยันในผัง 6 ขั้นตอนหรือไม่
+    const assignedCheck = await pool.query(
+      `SELECT COUNT(*) AS cnt FROM approval_steps_config WHERE approver_user_id = $1 AND is_active = 1`,
+      [myId]
+    );
+    const isAssignedApprover = Number(assignedCheck.rows[0]?.cnt) > 0;
+
+    if (!["head", "staff", "admin"].includes(role) && !isAssignedApprover) {
+      return res.status(403).json({ message: "ไม่มีสิทธิ์เข้าถึงข้อมูลนี้" });
+    }
+
+    const conditions = [];
+    const values = [];
+
+    if (status) {
+      values.push(status);
+      conditions.push(`lr.status = $${values.length}`);
+    }
+
+    if (department_id) {
+      values.push(department_id);
+      conditions.push(`u.department_id = $${values.length}`);
+    } else if (role === "head" && !isAssignedApprover) {
+      if (myDept) {
+        values.push(myDept);
+        conditions.push(`u.department_id = $${values.length}`);
+      }
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+
     const result = await pool.query(
       `SELECT lr.*, lr.days_count::float AS days_count, lt.name AS leave_type_name, 
               u.full_name, u.employee_code, u.position, u.department_id, u.profile_image,
@@ -70,7 +118,8 @@ async function getAllRequests(req, res) {
        ORDER BY lr.created_at DESC`,
       values
     );
-    res.json(result.rows);
+    const enriched = await attachApprovalStepsToRequests(pool, result.rows);
+    res.json(enriched);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "เกิดข้อผิดพลาดในระบบ" });
@@ -94,18 +143,23 @@ async function create(req, res) {
 
     const leaveRequest = result.rows[0];
 
+    // สร้างขั้นตอนการยืนยันตามผัง 6 ขั้นตอน (ต้องยืนยันครบทุกคนจึงจะอนุมัติ)
+    await initRequestApprovalSteps(pool, leaveRequest.id, "pending");
+
     // ดึงชื่อผู้ยื่นลา และสังกัด
     const userRes = await pool.query("SELECT full_name, department_id FROM users WHERE id = $1", [req.user.id]);
     const senderName = userRes.rows[0]?.full_name || "บุคลากร";
     const userDept = userRes.rows[0]?.department_id;
 
-    // 1. แจ้งเตือนในระบบ (In-App Notification) ให้หัวหน้าสาขา และ Admin
+    // 1. แจ้งเตือนในระบบ (In-App Notification) ให้ผู้ยืนยันในผังทุกคน + หัวหน้าสาขา + Admin
     await pool.query(
       `INSERT INTO notifications (user_id, type, message, related_id)
-       SELECT id, 'leave_request', $1, $2
+       SELECT DISTINCT id, 'leave_request', $1, $2
        FROM users 
-       WHERE (role = 'head' AND department_id = $3) OR role = 'admin'`,
-      [`มีคำขอลาใหม่จาก ${senderName} รอการพิจารณาอนุมัติ`, leaveRequest.id, userDept]
+       WHERE (role = 'head' AND department_id = $3)
+          OR role = 'admin'
+          OR id IN (SELECT approver_user_id FROM approval_steps_config WHERE is_active = 1 AND approver_user_id IS NOT NULL)`,
+      [`มีคำขอลาใหม่จาก ${senderName} รอการยืนยันให้ครบทุกขั้นตอน`, leaveRequest.id, userDept]
     );
 
     // 2. ส่งอีเมลแจ้งเตือน (Email Notification) หาหัวหน้าสาขา และ Admin (เบื้องหลัง ไม่บล็อกหน้าเว็บ)
@@ -115,8 +169,12 @@ async function create(req, res) {
         const leaveTypeName = ltRes.rows[0]?.name || "การลา";
 
         const approversRes = await pool.query(
-          `SELECT email FROM users 
-           WHERE ((role = 'head' AND department_id = $1) OR role = 'admin') 
+          `SELECT DISTINCT email FROM users 
+           WHERE (
+             (role = 'head' AND department_id = $1)
+             OR role = 'admin'
+             OR id IN (SELECT approver_user_id FROM approval_steps_config WHERE is_active = 1 AND approver_user_id IS NOT NULL)
+           )
              AND email IS NOT NULL`,
           [userDept]
         );
@@ -145,80 +203,289 @@ async function create(req, res) {
   }
 }
 
-async function approve(req, res) {
+/**
+ * GET /leave-requests/approval-config
+ * ดึงผังผู้ยืนยัน 6 ขั้นตอน (ตามแบบฟอร์ม มกส.)
+ */
+async function getApprovalStepsConfig(req, res) {
   try {
-    const result = await pool.query(
-      `UPDATE leave_requests
-       SET status='approved', approved_by=$1, approved_at=NOW()
-       WHERE id=$2
-       RETURNING *`,
-      [req.user.id, req.params.id]
-    );
+    const config = await getApprovalConfig(pool);
+    res.json(config);
+  } catch (err) {
+    console.error("getApprovalStepsConfig error:", err);
+    res.status(500).json({ message: "เกิดข้อผิดพลาดในการดึงผังผู้ยืนยัน" });
+  }
+}
 
-    if (result.rows.length === 0) {
+/**
+ * PUT /leave-requests/approval-config
+ * อัปเดตผังผู้ยืนยัน 6 ขั้นตอน (เฉพาะ Admin และ Staff ในหน้าสิทธิ์ผู้จัดการ)
+ */
+async function updateApprovalStepsConfig(req, res) {
+  const { steps } = req.body;
+  if (!Array.isArray(steps) || steps.length === 0) {
+    return res.status(400).json({ message: "ข้อมูลผังผู้ยืนยันไม่ถูกต้อง" });
+  }
+
+  const activeCount = steps.filter((s) => s.is_active !== false && s.is_active !== 0).length;
+  if (activeCount === 0) {
+    return res.status(400).json({ message: "ต้องเปิดใช้งานอย่างน้อย 1 ขั้นตอนในการยืนยัน" });
+  }
+
+  try {
+    const updated = await saveApprovalConfig(pool, steps);
+    res.json({ message: "บันทึกผังผู้ยืนยันคำขอลาเรียบร้อยแล้ว", steps: updated });
+  } catch (err) {
+    console.error("updateApprovalStepsConfig error:", err);
+    res.status(500).json({ message: "เกิดข้อผิดพลาดในการบันทึกผังผู้ยืนยัน" });
+  }
+}
+
+/**
+ * PATCH /leave-requests/:id/steps/:stepOrder
+ * ยืนยันหรือปฏิเสธทีละขั้นตอน — กฎเข้มงวด: ต้องยืนยันครบทุกคน คำขอลาถึงจะอนุมัติ (ลาได้)
+ */
+async function actOnApprovalStep(req, res) {
+  const leaveId = parseInt(req.params.id, 10);
+  const stepOrder = parseInt(req.params.stepOrder, 10);
+  const { action, comment } = req.body; // action: 'approved' | 'rejected'
+
+  if (!["approved", "rejected"].includes(action)) {
+    return res.status(400).json({ message: "การดำเนินการไม่ถูกต้อง (ต้องเป็น approved หรือ rejected)" });
+  }
+
+  try {
+    await ensureApprovalTables(pool);
+
+    const leaveRes = await pool.query(`SELECT * FROM leave_requests WHERE id = $1`, [leaveId]);
+    if (leaveRes.rows.length === 0) {
       return res.status(404).json({ message: "ไม่พบคำขอลา" });
     }
+    let leave = leaveRes.rows[0];
 
-    const leave = result.rows[0];
-    const leaveYear = new Date(leave.start_date).getFullYear();
+    await initRequestApprovalSteps(pool, leaveId, leave.status);
 
-    // หักวันลาใน leave_balances (Upsert และซิงค์ยอดจากคำขอลาที่อนุมัติ)
+    const stepRes = await pool.query(
+      `SELECT * FROM leave_request_approvals WHERE leave_request_id = $1 AND step_order = $2`,
+      [leaveId, stepOrder]
+    );
+    if (stepRes.rows.length === 0) {
+      return res.status(404).json({ message: "ไม่พบขั้นตอนการยืนยันนี้" });
+    }
+    const step = stepRes.rows[0];
+
+    // ตรวจสอบสิทธิ์: ถ้าขั้นตอนนี้กำหนดผู้ยืนยันไว้เฉพาะเจาะจง ต้องเป็นคนนั้นกดยืนยันเองเท่านั้น!
+    if (step.assigned_user_id && Number(step.assigned_user_id) !== Number(req.user.id)) {
+      const assignedRes = await pool.query(`SELECT full_name FROM users WHERE id = $1`, [step.assigned_user_id]);
+      const assignedName = assignedRes.rows[0]?.full_name || "ผู้ที่ได้รับมอบหมาย";
+      return res.status(403).json({
+        message: `ขั้นตอนนี้ (${step.step_title}) กำหนดให้ "${assignedName}" เป็นผู้กดยืนยันด้วยตนเองเท่านั้น`,
+      });
+    }
+    if (!step.assigned_user_id && !["admin", "staff", "head"].includes(req.user.role)) {
+      return res.status(403).json({ message: "คุณไม่มีสิทธิ์กดยืนยันในขั้นตอนนี้" });
+    }
+
+    const actorRes = await pool.query(`SELECT full_name, position FROM users WHERE id = $1`, [req.user.id]);
+    const actorName = actorRes.rows[0]?.full_name || "ผู้ยืนยัน";
+    const actorPos = actorRes.rows[0]?.position || "";
+
     await pool.query(
-      `INSERT INTO leave_balances (user_id, leave_type_id, year, total_days, used_days)
-       SELECT $1, $2, $3, lt.max_days_per_year, $4
-       FROM leave_types lt WHERE lt.id = $5
-       ON CONFLICT (user_id, leave_type_id, year)
-       DO UPDATE SET used_days = (
-         SELECT COALESCE(SUM(lr.days_count), 0)
-         FROM leave_requests lr
-         WHERE lr.user_id = $1
-           AND lr.leave_type_id = $2
-           AND lr.status = 'approved'
-           AND EXTRACT(YEAR FROM lr.start_date) = $3
-       )`,
-      [leave.user_id, leave.leave_type_id, leaveYear, Number(leave.days_count), leave.leave_type_id]
+      `UPDATE leave_request_approvals
+       SET status = $1, acted_by = $2, acted_by_name = $3, acted_by_position = $4, comment = $5, acted_at = NOW()
+       WHERE leave_request_id = $6 AND step_order = $7`,
+      [action, req.user.id, actorName, actorPos, comment || null, leaveId, stepOrder]
     );
 
-    // ดึงชื่อผู้อนุมัติ
-    const approverRes = await pool.query("SELECT full_name FROM users WHERE id = $1", [req.user.id]);
-    const approverName = approverRes.rows[0]?.full_name || "ผู้มีอำนาจอนุมัติ";
+    const allStepsRes = await pool.query(
+      `SELECT * FROM leave_request_approvals WHERE leave_request_id = $1 ORDER BY step_order ASC`,
+      [leaveId]
+    );
+    const allSteps = allStepsRes.rows;
+    const totalSteps = allSteps.length;
+    const approvedCount = allSteps.filter((s) => s.status === "approved").length;
+    const leaveYear = new Date(leave.start_date).getFullYear();
 
-    // 1. แจ้งเตือนในระบบ (In-App Notification) แก่ผู้ยื่นขอลา
+    if (action === "rejected") {
+      // หากมีผู้ยืนยันคนใดคนหนึ่งปฏิเสธ -> คำขอไม่ผ่านอนุมัติทันที (ไม่สามารถลาได้)
+      const rejRes = await pool.query(
+        `UPDATE leave_requests
+         SET status = 'rejected', approved_by = $1, approved_at = NOW(), reject_reason = $2
+         WHERE id = $3
+         RETURNING *`,
+        [req.user.id, comment || `ไม่อนุมัติในขั้นตอน ${step.step_title}`, leaveId]
+      );
+      leave = rejRes.rows[0];
+      await syncUserLeaveBalance(leave.user_id, leave.leave_type_id, leaveYear);
+
+      await pool.query(
+        `INSERT INTO notifications (user_id, type, message, related_id)
+         VALUES ($1, 'leave_result', $2, $3)`,
+        [
+          leave.user_id,
+          `คำขอลาไม่ได้รับการอนุมัติโดย ${actorName} (${step.step_title})${comment ? `: ${comment}` : ""}`,
+          leave.id,
+        ]
+      );
+
+      (async () => {
+        try {
+          const appRes = await pool.query(
+            `SELECT u.email, u.full_name, lt.name AS leave_type_name
+             FROM users u JOIN leave_types lt ON lt.id = $2 WHERE u.id = $1`,
+            [leave.user_id, leave.leave_type_id]
+          );
+          const applicant = appRes.rows[0];
+          if (applicant?.email) {
+            await sendLeaveRejectedNotification({
+              to: applicant.email,
+              applicantName: applicant.full_name,
+              approverName: `${actorName} (${step.step_title})`,
+              leaveType: applicant.leave_type_name,
+              startDate: leave.start_date,
+              endDate: leave.end_date,
+              daysCount: leave.days_count,
+              reason: comment || "ไม่อนุมัติ",
+            });
+          }
+        } catch (emailErr) {
+          console.error("[Email Error - Step Reject]:", emailErr.message);
+        }
+      })();
+
+      const [enriched] = await attachApprovalStepsToRequests(pool, [leave]);
+      return res.json({
+        message: `บันทึกผลการไม่อนุมัติในขั้นตอน "${step.step_title}" เรียบร้อยแล้ว`,
+        leave: enriched,
+      });
+    }
+
+    // กรณี action === 'approved'
+    if (approvedCount === totalSteps && totalSteps > 0) {
+      // ยืนยันครบ 100% ทุกคนแล้ว -> อนุมัติคำขอลาได้!
+      const appUpdate = await pool.query(
+        `UPDATE leave_requests
+         SET status = 'approved', approved_by = $1, approved_at = NOW(), reject_reason = NULL
+         WHERE id = $2
+         RETURNING *`,
+        [req.user.id, leaveId]
+      );
+      leave = appUpdate.rows[0];
+      await syncUserLeaveBalance(leave.user_id, leave.leave_type_id, leaveYear);
+
+      await pool.query(
+        `INSERT INTO notifications (user_id, type, message, related_id)
+         VALUES ($1, 'leave_result', $2, $3)`,
+        [
+          leave.user_id,
+          `คำขอลาของคุณได้รับการยืนยันครบทุกขั้นตอน (${approvedCount}/${totalSteps} คน) และอนุมัติเรียบร้อยแล้ว!`,
+          leave.id,
+        ]
+      );
+
+      (async () => {
+        try {
+          const appRes = await pool.query(
+            `SELECT u.email, u.full_name, lt.name AS leave_type_name
+             FROM users u JOIN leave_types lt ON lt.id = $2 WHERE u.id = $1`,
+            [leave.user_id, leave.leave_type_id]
+          );
+          const applicant = appRes.rows[0];
+          if (applicant?.email) {
+            await sendLeaveApprovedNotification({
+              to: applicant.email,
+              applicantName: applicant.full_name,
+              approverName: `ครบทุกขั้นตอน (${approvedCount}/${totalSteps} คน) — ล่าสุดโดย ${actorName}`,
+              leaveType: applicant.leave_type_name,
+              startDate: leave.start_date,
+              endDate: leave.end_date,
+              daysCount: leave.days_count,
+            });
+          }
+        } catch (emailErr) {
+          console.error("[Email Error - Final Approve]:", emailErr.message);
+        }
+      })();
+
+      const [enriched] = await attachApprovalStepsToRequests(pool, [leave]);
+      return res.json({
+        message: `ยืนยันครบทุกขั้นตอนแล้ว (${approvedCount}/${totalSteps} คน) — คำขอลาได้รับการอนุมัติสมบูรณ์!`,
+        leave: enriched,
+      });
+    }
+
+    // ยังยืนยันไม่ครบทุกคน -> คงสถานะเป็น pending (ยังไม่สามารถลาได้!)
+    await pool.query(
+      `UPDATE leave_requests SET status = 'pending' WHERE id = $1`,
+      [leaveId]
+    );
     await pool.query(
       `INSERT INTO notifications (user_id, type, message, related_id)
        VALUES ($1, 'leave_result', $2, $3)`,
-      [leave.user_id, `คำขอลาของคุณได้รับการอนุมัติเรียบร้อยแล้ว โดย ${approverName}`, leave.id]
+      [
+        leave.user_id,
+        `${actorName} ยืนยันขั้นที่ ${stepOrder} (${step.step_title}) แล้ว — ยืนยันแล้ว ${approvedCount}/${totalSteps} คน (รอให้ครบทุกคนจึงจะอนุมัติ)`,
+        leave.id,
+      ]
     );
 
-    // 2. ส่งอีเมลแจ้งผลการอนุมัติ (Email Notification) แก่ผู้ยื่นขอลา (เบื้องหลัง)
-    (async () => {
-      try {
-        const appRes = await pool.query(
-          `SELECT u.email, u.full_name, lt.name AS leave_type_name
-           FROM users u
-           JOIN leave_types lt ON lt.id = $2
-           WHERE u.id = $1`,
-          [leave.user_id, leave.leave_type_id]
-        );
-        const applicant = appRes.rows[0];
+    const [enriched] = await attachApprovalStepsToRequests(pool, [{ ...leave, status: "pending" }]);
+    return res.json({
+      message: `บันทึกการยืนยันขั้นตอน "${step.step_title}" แล้ว (${approvedCount}/${totalSteps} คน) — รอผู้ยืนยันท่านอื่นให้ครบทุกคนจึงจะลาได้`,
+      leave: enriched,
+    });
+  } catch (err) {
+    console.error("actOnApprovalStep error:", err);
+    res.status(500).json({ message: "เกิดข้อผิดพลาดในการบันทึกการยืนยัน" });
+  }
+}
 
-        if (applicant?.email) {
-          await sendLeaveApprovedNotification({
-            to: applicant.email,
-            applicantName: applicant.full_name,
-            approverName,
-            leaveType: applicant.leave_type_name,
-            startDate: leave.start_date,
-            endDate: leave.end_date,
-            daysCount: leave.days_count
-          });
-        }
-      } catch (emailErr) {
-        console.error("[Email Notification Error - Approve Leave]:", emailErr.message);
-      }
-    })();
+async function approve(req, res) {
+  try {
+    const leaveId = parseInt(req.params.id, 10);
+    await ensureApprovalTables(pool);
+    const leaveRes = await pool.query(`SELECT * FROM leave_requests WHERE id = $1`, [leaveId]);
+    if (leaveRes.rows.length === 0) {
+      return res.status(404).json({ message: "ไม่พบคำขอลา" });
+    }
+    await initRequestApprovalSteps(pool, leaveId, leaveRes.rows[0].status);
 
-    res.json(leave);
+    // หาขั้นตอนที่ผู้ใช้ปัจจุบันได้รับมอบหมายและยังรอการยืนยันอยู่
+    const myPending = await pool.query(
+      `SELECT step_order FROM leave_request_approvals
+       WHERE leave_request_id = $1 AND status = 'pending'
+         AND (assigned_user_id = $2 OR (assigned_user_id IS NULL AND $3 IN ('admin', 'staff', 'head')))
+       ORDER BY step_order ASC LIMIT 1`,
+      [leaveId, req.user.id, req.user.role]
+    );
+
+    if (myPending.rows.length > 0) {
+      req.params.stepOrder = String(myPending.rows[0].step_order);
+      req.body = { action: "approved", comment: req.body?.comment || "" };
+      return actOnApprovalStep(req, res);
+    }
+
+    // ถ้าไม่มีขั้นตอนที่มอบหมายให้ผู้ใช้นี้ ให้แจ้งชัดเจน (ไม่ปล่อยข้ามขั้นตอน!)
+    const remainingRes = await pool.query(
+      `SELECT a.step_order, a.step_title, u.full_name AS assigned_name
+       FROM leave_request_approvals a
+       LEFT JOIN users u ON u.id = a.assigned_user_id
+       WHERE a.leave_request_id = $1 AND a.status = 'pending'
+       ORDER BY a.step_order ASC`,
+      [leaveId]
+    );
+
+    if (remainingRes.rows.length === 0) {
+      return res.json(leaveRes.rows[0]);
+    }
+
+    const waitingNames = remainingRes.rows
+      .map((r) => `${r.step_title} (${r.assigned_name || "ยังไม่กำหนดผู้ยืนยัน"})`)
+      .join(", ");
+
+    return res.status(403).json({
+      message: `ไม่สามารถอนุมัติข้ามขั้นตอนได้ — ต้องรอผู้ยืนยันต่อไปนี้กดยืนยันให้ครบทุกคน: ${waitingNames}`,
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "เกิดข้อผิดพลาดในระบบ" });
@@ -229,12 +496,34 @@ async function reject(req, res) {
   const { reason } = req.body;
 
   try {
+    const leaveId = parseInt(req.params.id, 10);
+    await ensureApprovalTables(pool);
+    const existingRes = await pool.query(`SELECT * FROM leave_requests WHERE id = $1`, [leaveId]);
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ message: "ไม่พบคำขอลา" });
+    }
+    await initRequestApprovalSteps(pool, leaveId, existingRes.rows[0].status);
+
+    // ถ้ามีขั้นตอนที่มอบหมายให้ผู้ใช้ปัจจุบัน ให้ปฏิเสธผ่านขั้นตอนนั้นเลย (บันทึกชื่อผู้ไม่อนุมัติในขั้นตอน)
+    const myPending = await pool.query(
+      `SELECT step_order FROM leave_request_approvals
+       WHERE leave_request_id = $1 AND status = 'pending'
+         AND (assigned_user_id = $2 OR (assigned_user_id IS NULL AND $3 IN ('admin', 'staff', 'head')))
+       ORDER BY step_order ASC LIMIT 1`,
+      [leaveId, req.user.id, req.user.role]
+    );
+    if (myPending.rows.length > 0) {
+      req.params.stepOrder = String(myPending.rows[0].step_order);
+      req.body = { action: "rejected", comment: reason || "ไม่อนุมัติ" };
+      return actOnApprovalStep(req, res);
+    }
+
     const result = await pool.query(
       `UPDATE leave_requests
        SET status='rejected', approved_by=$1, approved_at=NOW(), reject_reason=$2
        WHERE id=$3
        RETURNING *`,
-      [req.user.id, reason || "ไม่อนุมัติ", req.params.id]
+      [req.user.id, reason || "ไม่อนุมัติ", leaveId]
     );
 
     if (result.rows.length === 0) {
@@ -543,6 +832,25 @@ async function updateStatus(req, res) {
   }
 
   try {
+    await ensureApprovalTables(pool);
+    const leaveId = parseInt(req.params.id, 10);
+
+    // ล็อกกฎเข้มงวด: ห้ามบังคับเปลี่ยนเป็น 'approved' หากผู้ยืนยันยังกดยืนยันไม่ครบทุกคน!
+    if (status === "approved") {
+      await initRequestApprovalSteps(pool, leaveId, "pending");
+      const stepRows = await pool.query(
+        `SELECT status FROM leave_request_approvals WHERE leave_request_id = $1`,
+        [leaveId]
+      );
+      const totalSteps = stepRows.rows.length;
+      const approvedCount = stepRows.rows.filter((r) => r.status === "approved").length;
+      if (totalSteps > 0 && approvedCount < totalSteps) {
+        return res.status(400).json({
+          message: `ไม่สามารถอนุมัติได้ เนื่องจากผู้ยืนยันยังกดยืนยันไม่ครบทุกคน (ยืนยันแล้ว ${approvedCount}/${totalSteps} คน) — ต้องกดยืนยันครบทุกคนจึงจะสามารถลาได้`,
+        });
+      }
+    }
+
     let result;
     if (status === "pending") {
       result = await pool.query(
@@ -550,7 +858,14 @@ async function updateStatus(req, res) {
          SET status = 'pending', approved_by = NULL, approved_at = NULL, reject_reason = $1
          WHERE id = $2
          RETURNING *`,
-        [note || null, req.params.id]
+        [note || null, leaveId]
+      );
+      // รีเซ็ตขั้นตอนการยืนยันทั้งหมดกลับเป็นรอยืนยัน
+      await pool.query(
+        `UPDATE leave_request_approvals
+         SET status = 'pending', acted_by = NULL, acted_by_name = NULL, acted_by_position = NULL, comment = NULL, acted_at = NULL
+         WHERE leave_request_id = $1`,
+        [leaveId]
       );
     } else if (status === "approved") {
       result = await pool.query(
@@ -678,6 +993,9 @@ module.exports = {
   approve,
   reject,
   updateStatus,
+  getApprovalStepsConfig,
+  updateApprovalStepsConfig,
+  actOnApprovalStep,
   getBalance,
   getCalendar,
   updateBalance,

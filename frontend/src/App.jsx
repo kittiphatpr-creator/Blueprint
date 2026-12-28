@@ -60,10 +60,10 @@ export default function App() {
               <Route path="/announcements" element={<Announcements />} />
               <Route path="/documents" element={<Documents />} />
 
-              {/* เฉพาะหัวหน้าสาขา / admin */}
+              {/* เฉพาะเจ้าหน้าที่ / หัวหน้าสาขา / admin */}
               <Route
                 element={
-                  <RoleRoute allowedRoles={[ROLES.HEAD, ROLES.ADMIN]} />
+                  <RoleRoute allowedRoles={[ROLES.STAFF, ROLES.HEAD, ROLES.ADMIN]} />
                 }
               >
                 <Route path="/leave-approval" element={<LeaveApproval />} />

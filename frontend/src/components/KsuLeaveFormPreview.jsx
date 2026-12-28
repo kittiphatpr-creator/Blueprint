@@ -84,6 +84,27 @@ export default function KsuLeaveFormPreview({ request = null, user = null, blank
   const isApproved = request?.status === "approved";
   const isRejected = request?.status === "rejected";
 
+  const stepsList = !blankMode && Array.isArray(request?.approval_steps) ? request.approval_steps : [];
+  const getStepInfo = (docNum) => {
+    const s = stepsList.find((item) => String(item.doc_number) === String(docNum));
+    if (!s || (s.status !== "approved" && s.status !== "rejected")) return null;
+    return {
+      name: s.acted_by_name || s.assigned_user_name || "",
+      position: s.acted_by_position || s.assigned_user_position || "",
+      comment: s.comment || (s.status === "approved" ? "เห็นควรอนุญาต" : "ไม่เห็นควรอนุญาต"),
+      status: s.status,
+      parts: s.acted_at ? parseThaiDateParts(s.acted_at) : null,
+    };
+  };
+  const step4 = getStepInfo("4");
+  const step5 = getStepInfo("5");
+  const step6 = getStepInfo("6");
+  const step2 = getStepInfo("2");
+  const step3 = getStepInfo("3");
+  const step7 = getStepInfo("7");
+  const step7Name = step7?.name || (isApproved || isRejected ? request?.approver_name || "" : "");
+  const step7Parts = step7?.parts || approvedParts;
+
   const roleMap = {
     admin: "บุคลากรสายสนับสนุน / ผู้ดูแลระบบ",
     staff: "พนักงานมหาวิทยาลัยสายสนับสนุน",
@@ -254,19 +275,19 @@ export default function KsuLeaveFormPreview({ request = null, user = null, blank
             <p className="flex items-baseline">
               <CircledNum n="4" />
               <span>ลงชื่อ</span>
-              <DottedFill value="" minWidth="flex-1" />
+              <DottedFill value={step4 ? step4.name : ""} minWidth="flex-1" />
               <span>ผู้ตรวจสอบ</span>
             </p>
             <p className="text-center">
-              (<DottedFill value="" minWidth="min-w-[140px]" />)
+              (<DottedFill value={step4?.name || ""} minWidth="min-w-[140px]" />)
             </p>
             <p className="text-center">
-              <DottedFill value="" minWidth="min-w-[145px]" />
+              <DottedFill value={step4?.position || ""} minWidth="min-w-[145px]" />
             </p>
             <p className="text-center">
-              วันที่<DottedFill value="" minWidth="min-w-[34px]" />
-              เดือน<DottedFill value="" minWidth="min-w-[70px]" />
-              พ.ศ.<DottedFill value="" minWidth="min-w-[42px]" />
+              วันที่<DottedFill value={step4?.parts?.day || ""} minWidth="min-w-[34px]" />
+              เดือน<DottedFill value={step4?.parts?.month || ""} minWidth="min-w-[70px]" />
+              พ.ศ.<DottedFill value={step4?.parts?.year || ""} minWidth="min-w-[42px]" />
             </p>
           </div>
 
@@ -275,19 +296,19 @@ export default function KsuLeaveFormPreview({ request = null, user = null, blank
             <p className="flex items-baseline">
               <CircledNum n="5" />
               <span>ลงชื่อ</span>
-              <DottedFill value="" minWidth="flex-1" />
+              <DottedFill value={step5 ? step5.name : ""} minWidth="flex-1" />
               <span>ผู้บังคับบัญชาผู้ตรวจสอบ</span>
             </p>
             <p className="text-center">
-              (<DottedFill value="" minWidth="min-w-[140px]" />)
+              (<DottedFill value={step5?.name || ""} minWidth="min-w-[140px]" />)
             </p>
             <p className="text-center">
-              <DottedFill value="" minWidth="min-w-[145px]" />
+              <DottedFill value={step5?.position || ""} minWidth="min-w-[145px]" />
             </p>
             <p className="text-center">
-              วันที่<DottedFill value="" minWidth="min-w-[34px]" />
-              เดือน<DottedFill value="" minWidth="min-w-[70px]" />
-              พ.ศ.<DottedFill value="" minWidth="min-w-[42px]" />
+              วันที่<DottedFill value={step5?.parts?.day || ""} minWidth="min-w-[34px]" />
+              เดือน<DottedFill value={step5?.parts?.month || ""} minWidth="min-w-[70px]" />
+              พ.ศ.<DottedFill value={step5?.parts?.year || ""} minWidth="min-w-[42px]" />
             </p>
           </div>
 
@@ -296,20 +317,20 @@ export default function KsuLeaveFormPreview({ request = null, user = null, blank
             <p className="flex items-baseline">
               <CircledNum n="6" />
               <span>ลงชื่อ</span>
-              <DottedFill value="" minWidth="flex-1" />
+              <DottedFill value={step6 ? step6.name : ""} minWidth="flex-1" />
               <span>ผู้บังคับบัญชาผู้ตรวจสอบ</span>
             </p>
             <p className="text-right pr-8">เหนือขึ้นไป</p>
             <p className="text-center">
-              (<DottedFill value="" minWidth="min-w-[140px]" />)
+              (<DottedFill value={step6?.name || ""} minWidth="min-w-[140px]" />)
             </p>
             <p className="text-center">
-              <DottedFill value="" minWidth="min-w-[145px]" />
+              <DottedFill value={step6?.position || ""} minWidth="min-w-[145px]" />
             </p>
             <p className="text-center">
-              วันที่<DottedFill value="" minWidth="min-w-[34px]" />
-              เดือน<DottedFill value="" minWidth="min-w-[70px]" />
-              พ.ศ.<DottedFill value="" minWidth="min-w-[42px]" />
+              วันที่<DottedFill value={step6?.parts?.day || ""} minWidth="min-w-[34px]" />
+              เดือน<DottedFill value={step6?.parts?.month || ""} minWidth="min-w-[70px]" />
+              พ.ศ.<DottedFill value={step6?.parts?.year || ""} minWidth="min-w-[42px]" />
             </p>
           </div>
         </div>
@@ -336,22 +357,22 @@ export default function KsuLeaveFormPreview({ request = null, user = null, blank
               <CircledNum n="2" />
               <span className="underline underline-offset-2">ความเห็นผู้บังคับบัญชาชั้นต้น</span>
             </p>
-            <p><DottedFill value="" minWidth="w-full" /></p>
+            <p><DottedFill value={step2?.comment || ""} minWidth="w-full" /></p>
             <p className="flex items-baseline">
               <span>ลงชื่อ</span>
-              <DottedFill value="" minWidth="flex-1" />
+              <DottedFill value={step2 ? step2.name : ""} minWidth="flex-1" />
             </p>
             <p className="text-center">
-              (<DottedFill value="" minWidth="min-w-[170px]" />)
+              (<DottedFill value={step2?.name || ""} minWidth="min-w-[170px]" />)
             </p>
             <p className="flex items-baseline">
               <span>ตำแหน่ง</span>
-              <DottedFill value="" minWidth="flex-1" />
+              <DottedFill value={step2?.position || ""} minWidth="flex-1" />
             </p>
             <p>
-              วันที่<DottedFill value="" minWidth="min-w-[38px]" />
-              เดือน<DottedFill value="" minWidth="min-w-[76px]" />
-              พ.ศ.<DottedFill value="" minWidth="min-w-[46px]" />
+              วันที่<DottedFill value={step2?.parts?.day || ""} minWidth="min-w-[38px]" />
+              เดือน<DottedFill value={step2?.parts?.month || ""} minWidth="min-w-[76px]" />
+              พ.ศ.<DottedFill value={step2?.parts?.year || ""} minWidth="min-w-[46px]" />
             </p>
           </div>
 
@@ -361,22 +382,22 @@ export default function KsuLeaveFormPreview({ request = null, user = null, blank
               <CircledNum n="3" />
               <span className="underline underline-offset-2">ความเห็นผู้บังคับบัญชาเหนือขึ้นไป</span>
             </p>
-            <p><DottedFill value="" minWidth="w-full" /></p>
+            <p><DottedFill value={step3?.comment || ""} minWidth="w-full" /></p>
             <p className="flex items-baseline">
               <span>ลงชื่อ</span>
-              <DottedFill value="" minWidth="flex-1" />
+              <DottedFill value={step3 ? step3.name : ""} minWidth="flex-1" />
             </p>
             <p className="text-center">
-              (<DottedFill value="" minWidth="min-w-[170px]" />)
+              (<DottedFill value={step3?.name || ""} minWidth="min-w-[170px]" />)
             </p>
             <p className="flex items-baseline">
               <span>ตำแหน่ง</span>
-              <DottedFill value="" minWidth="flex-1" />
+              <DottedFill value={step3?.position || ""} minWidth="flex-1" />
             </p>
             <p>
-              วันที่<DottedFill value="" minWidth="min-w-[38px]" />
-              เดือน<DottedFill value="" minWidth="min-w-[76px]" />
-              พ.ศ.<DottedFill value="" minWidth="min-w-[46px]" />
+              วันที่<DottedFill value={step3?.parts?.day || ""} minWidth="min-w-[38px]" />
+              เดือน<DottedFill value={step3?.parts?.month || ""} minWidth="min-w-[76px]" />
+              พ.ศ.<DottedFill value={step3?.parts?.year || ""} minWidth="min-w-[46px]" />
             </p>
           </div>
 
@@ -392,16 +413,16 @@ export default function KsuLeaveFormPreview({ request = null, user = null, blank
             </div>
             <p className="flex items-baseline pt-2">
               <span>ลงชื่อ</span>
-              <DottedFill value="" minWidth="flex-1" />
+              <DottedFill value={step7 ? step7.name : ""} minWidth="flex-1" />
             </p>
             <p className="text-center">
-              (<DottedFill value={isApproved || isRejected ? request?.approver_name || "" : ""} minWidth="min-w-[170px]" />)
+              (<DottedFill value={step7Name} minWidth="min-w-[170px]" />)
             </p>
             <p className="text-center">
               <DottedFill
                 value={
-                  approvedParts
-                    ? `วันที่ ${approvedParts.day} เดือน ${approvedParts.month} พ.ศ. ${approvedParts.year}`
+                  step7Parts
+                    ? `วันที่ ${step7Parts.day} เดือน ${step7Parts.month} พ.ศ. ${step7Parts.year}`
                     : ""
                 }
                 minWidth="min-w-[190px]"

@@ -137,6 +137,32 @@ function initSqlite() {
       updated_at DATETIME DEFAULT (datetime('now', 'localtime')),
       UNIQUE (user_id, fiscal_year, round)
     );
+
+    CREATE TABLE IF NOT EXISTS approval_steps_config (
+      step_order INTEGER PRIMARY KEY,
+      doc_number TEXT,
+      title TEXT NOT NULL,
+      description TEXT,
+      approver_user_id INTEGER,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS leave_request_approvals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      leave_request_id INTEGER NOT NULL,
+      step_order INTEGER NOT NULL,
+      doc_number TEXT,
+      step_title TEXT NOT NULL,
+      assigned_user_id INTEGER,
+      status TEXT NOT NULL DEFAULT 'pending',
+      acted_by INTEGER,
+      acted_by_name TEXT,
+      acted_by_position TEXT,
+      comment TEXT,
+      acted_at DATETIME,
+      UNIQUE (leave_request_id, step_order)
+    );
   `);
 
   // Ensure the 6 official KSU departments and official leave form always exist in SQLite too

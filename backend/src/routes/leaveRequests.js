@@ -7,11 +7,14 @@ router.use(requireAuth);
 
 router.get("/me", leaveController.getMyRequests);
 router.get("/calendar", leaveController.getCalendar);
-router.get("/", requireRole(["head", "staff", "admin"]), leaveController.getAllRequests);
+router.get("/approval-config", leaveController.getApprovalStepsConfig);
+router.put("/approval-config", requireRole(["admin", "staff"]), leaveController.updateApprovalStepsConfig);
+router.get("/", leaveController.getAllRequests);
 router.post("/", leaveController.create);
 
-router.patch("/:id/approve", requireRole(["head", "admin"]), leaveController.approve);
-router.patch("/:id/reject", requireRole(["head", "admin"]), leaveController.reject);
+router.patch("/:id/steps/:stepOrder", leaveController.actOnApprovalStep);
+router.patch("/:id/approve", requireRole(["head", "staff", "admin"]), leaveController.approve);
+router.patch("/:id/reject", requireRole(["head", "staff", "admin"]), leaveController.reject);
 router.patch("/:id/status", requireRole(["head", "staff", "admin"]), leaveController.updateStatus);
 
 module.exports = router;

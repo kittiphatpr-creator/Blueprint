@@ -62,7 +62,7 @@ export default function Sidebar({ isOpen, onClose }) {
       name: "พิจารณาอนุมัติการลา",
       to: "/leave-approval",
       icon: CheckSquare,
-      roles: [ROLES.HEAD, ROLES.ADMIN],
+      roles: [ROLES.STAFF, ROLES.HEAD, ROLES.ADMIN],
       badge: "ผู้อนุมัติ",
     },
     {

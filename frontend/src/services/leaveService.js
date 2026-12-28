@@ -31,6 +31,24 @@ export const leaveService = {
     return response.data;
   },
 
+  async getApprovalConfig() {
+    const response = await api.get("/leave-requests/approval-config");
+    return response.data;
+  },
+
+  async updateApprovalConfig(steps) {
+    const response = await api.put("/leave-requests/approval-config", { steps });
+    return response.data;
+  },
+
+  async actOnApprovalStep(requestId, stepOrder, action, comment = "") {
+    const response = await api.patch(`/leave-requests/${requestId}/steps/${stepOrder}`, {
+      action,
+      comment,
+    });
+    return response.data;
+  },
+
   async getMyLeaveBalance(year) {
     const response = await api.get("/leave-balances/me", { params: { year } });
     return response.data;

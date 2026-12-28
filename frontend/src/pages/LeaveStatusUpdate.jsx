@@ -5,6 +5,7 @@ import { LeaveStatusBadge } from "../components/Badge";
 import UserAvatar from "../components/UserAvatar";
 import Modal from "../components/Modal";
 import OfficialLeaveFormModal from "../components/OfficialLeaveFormModal";
+import ApprovalStepsPanel from "../components/ApprovalStepsPanel";
 import { formatThaiDate, formatThaiDateTime } from "../utils/dateUtils";
 import {
   ClipboardList,
@@ -25,9 +26,11 @@ import {
 
 export default function LeaveStatusUpdate() {
   const { user } = useAuth();
-  const canManageStatus = ["admin", "head", "staff"].includes(user?.role);
+  const baseCanManage = ["admin", "head", "staff"].includes(user?.role);
+  const [isAssignedApprover, setIsAssignedApprover] = useState(false);
+  const canManageStatus = baseCanManage || isAssignedApprover;
 
-  const [scope, setScope] = useState(canManageStatus ? "all" : "me"); // 'all' | 'me'
+  const [scope, setScope] = useState(baseCanManage ? "all" : "me"); // 'all' | 'me'
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -43,11 +46,26 @@ export default function LeaveStatusUpdate() {
   // Print Modal State
   const [printReq, setPrintReq] = useState(null);
 
+  useEffect(() => {
+    leaveService
+      .getApprovalConfig()
+      .then((cfg) => {
+        if (
+          Array.isArray(cfg) &&
+          cfg.some((s) => s.is_active && Number(s.approver_user_id) === Number(user?.id))
+        ) {
+          setIsAssignedApprover(true);
+          if (!baseCanManage) setScope("all");
+        }
+      })
+      .catch(() => {});
+  }, [user?.id, baseCanManage]);
+
   const loadData = async () => {
     setLoading(true);
     try {
       const data =
-        scope === "all" && canManageStatus
+        scope === "all" && (baseCanManage || isAssignedApprover)
           ? await leaveService.getAllLeaveRequests()
           : await leaveService.getMyLeaveRequests();
       setRequests(Array.isArray(data) ? data : []);
@@ -61,7 +79,7 @@ export default function LeaveStatusUpdate() {
 
   useEffect(() => {
     loadData();
-  }, [scope]);
+  }, [scope, isAssignedApprover]);
 
   const counts = useMemo(() => {
     return {
@@ -348,7 +366,7 @@ export default function LeaveStatusUpdate() {
                       <span>แบบฟอร์มใบลา</span>
                     </button>
 
-                    {canManageStatus && (
+                    {baseCanManage && (
                       <button
                         type="button"
                         onClick={() => openUpdateModal(req)}
@@ -377,121 +395,14 @@ export default function LeaveStatusUpdate() {
                   )}
                 </div>
 
-                {/* 3-Step Visual Status Stepper */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                  {/* Step 1: Submitted */}
-                  <div className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
-                    <div className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                      <Send className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="text-xs min-w-0">
-                      <p className="font-bold text-emerald-900">1. ยื่นคำขอลาแล้ว</p>
-                      <p className="text-[11px] text-emerald-700 mt-0.5">
-                        {formatThaiDateTime(req.created_at)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Step 2: Review */}
-                  <div
-                    className={`flex items-start gap-2.5 p-3 rounded-xl border ${
-                      isPending
-                        ? "bg-amber-50/80 border-amber-300"
-                        : "bg-emerald-50/60 border-emerald-200/70"
-                    }`}
-                  >
-                    <div
-                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                        isPending ? "bg-amber-500 text-white" : "bg-emerald-600 text-white"
-                      }`}
-                    >
-                      <UserCheck className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="text-xs min-w-0">
-                      <p
-                        className={`font-bold ${
-                          isPending ? "text-amber-900" : "text-emerald-900"
-                        }`}
-                      >
-                        2. {isPending ? "รอผู้บังคับบัญชาพิจารณา" : "ผ่านการตรวจสอบแล้ว"}
-                      </p>
-                      <p
-                        className={`text-[11px] mt-0.5 ${
-                          isPending ? "text-amber-700" : "text-emerald-700"
-                        }`}
-                      >
-                        {isPending
-                          ? "กำลังดำเนินการพิจารณาคำขอ"
-                          : `ผู้พิจารณา: ${req.approver_name || "ผู้มีอำนาจอนุมัติ"}`}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Step 3: Final Result */}
-                  <div
-                    className={`flex items-start gap-2.5 p-3 rounded-xl border ${
-                      isApproved
-                        ? "bg-emerald-50/80 border-emerald-300"
-                        : isRejected
-                        ? "bg-rose-50/80 border-rose-300"
-                        : "bg-slate-50 border-slate-200"
-                    }`}
-                  >
-                    <div
-                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                        isApproved
-                          ? "bg-emerald-600 text-white"
-                          : isRejected
-                          ? "bg-rose-600 text-white"
-                          : "bg-slate-300 text-white"
-                      }`}
-                    >
-                      {isApproved ? (
-                        <FileCheck2 className="w-3.5 h-3.5" />
-                      ) : isRejected ? (
-                        <XCircle className="w-3.5 h-3.5" />
-                      ) : (
-                        <Clock className="w-3.5 h-3.5" />
-                      )}
-                    </div>
-                    <div className="text-xs min-w-0">
-                      <p
-                        className={`font-bold ${
-                          isApproved
-                            ? "text-emerald-900"
-                            : isRejected
-                            ? "text-rose-900"
-                            : "text-slate-600"
-                        }`}
-                      >
-                        3.{" "}
-                        {isApproved
-                          ? "อนุมัติคำขอลาเรียบร้อย"
-                          : isRejected
-                          ? "ไม่อนุมัติคำขอลา"
-                          : "รอผลการพิจารณา"}
-                      </p>
-                      <p
-                        className={`text-[11px] mt-0.5 ${
-                          isApproved
-                            ? "text-emerald-700"
-                            : isRejected
-                            ? "text-rose-700"
-                            : "text-slate-500"
-                        }`}
-                      >
-                        {req.approved_at
-                          ? formatThaiDateTime(req.approved_at)
-                          : "ยังไม่มีผลการพิจารณา"}
-                      </p>
-                      {req.reject_reason && (
-                        <p className="text-[11px] text-rose-700 font-semibold mt-0.5">
-                          หมายเหตุ: {req.reject_reason}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                {/* 6-Step Mandatory Verification Panel */}
+                <ApprovalStepsPanel
+                  request={req}
+                  currentUser={user}
+                  interactive={canManageStatus}
+                  onUpdated={loadData}
+                  onToast={setMessage}
+                />
               </div>
             );
           })}
@@ -533,9 +444,12 @@ export default function LeaveStatusUpdate() {
                   {
                     value: "approved",
                     label: "อนุมัติแล้ว (Approved)",
-                    desc: "อนุญาตให้ลาและหักวันลาอัตโนมัติ",
+                    desc: editingReq.approval_summary?.is_fully_approved
+                      ? "ยืนยันครบทุกคนแล้ว — อนุญาตให้ลาและหักวันลาอัตโนมัติ"
+                      : `ยังไม่สามารถเลือกได้ (ยืนยันแล้ว ${editingReq.approval_summary?.approved_count || 0}/${editingReq.approval_summary?.total_steps || 6} คน — ต้องกดยืนยันครบทุกคนก่อน)`,
                     active: "border-emerald-500 bg-emerald-50 text-emerald-900",
                     dot: "bg-emerald-500",
+                    disabled: !editingReq.approval_summary?.is_fully_approved,
                   },
                   {
                     value: "rejected",
@@ -547,16 +461,19 @@ export default function LeaveStatusUpdate() {
                 ].map((opt) => (
                   <label
                     key={opt.value}
-                    className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition ${
-                      newStatus === opt.value
-                        ? opt.active
-                        : "border-slate-200 hover:border-slate-300 bg-white"
+                    className={`flex items-center gap-3 p-3 rounded-xl border-2 transition ${
+                      opt.disabled
+                        ? "border-slate-200 bg-slate-100/80 text-slate-400 cursor-not-allowed opacity-75"
+                        : newStatus === opt.value
+                        ? `${opt.active} cursor-pointer`
+                        : "border-slate-200 hover:border-slate-300 bg-white cursor-pointer"
                     }`}
                   >
                     <input
                       type="radio"
                       name="status"
                       value={opt.value}
+                      disabled={opt.disabled}
                       checked={newStatus === opt.value}
                       onChange={(e) => setNewStatus(e.target.value)}
                       className="text-red-800 focus:ring-red-800"

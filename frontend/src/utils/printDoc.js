@@ -340,9 +340,29 @@ export function generateKsuOfficialLeaveHTML({ request = null, user = null, blan
 
   const isApproved = request?.status === "approved";
   const isRejected = request?.status === "rejected";
-  const approverName = isApproved || isRejected ? escapeHtml(request?.approver_name || "") : "";
-  const approvedDateLine = approvedParts
-    ? `วันที่ ${approvedParts.day} เดือน ${approvedParts.month} พ.ศ. ${approvedParts.year}`
+
+  const stepsList = !blankMode && Array.isArray(request?.approval_steps) ? request.approval_steps : [];
+  const getStepInfo = (docNum) => {
+    const s = stepsList.find((item) => String(item.doc_number) === String(docNum));
+    if (!s || (s.status !== "approved" && s.status !== "rejected")) return null;
+    return {
+      name: escapeHtml(s.acted_by_name || s.assigned_user_name || ""),
+      position: escapeHtml(s.acted_by_position || s.assigned_user_position || ""),
+      comment: escapeHtml(s.comment || (s.status === "approved" ? "เห็นควรอนุญาต" : "ไม่เห็นควรอนุญาต")),
+      parts: s.acted_at ? getThaiDateParts(s.acted_at) : null,
+    };
+  };
+  const step4 = getStepInfo("4");
+  const step5 = getStepInfo("5");
+  const step6 = getStepInfo("6");
+  const step2 = getStepInfo("2");
+  const step3 = getStepInfo("3");
+  const step7 = getStepInfo("7");
+
+  const approverName = step7?.name || (isApproved || isRejected ? escapeHtml(request?.approver_name || "") : "");
+  const step7Parts = step7?.parts || approvedParts;
+  const approvedDateLine = step7Parts
+    ? `วันที่ ${step7Parts.day} เดือน ${step7Parts.month} พ.ศ. ${step7Parts.year}`
     : "";
 
   const dot = (val, style = "") =>
@@ -468,37 +488,37 @@ export function generateKsuOfficialLeaveHTML({ request = null, user = null, blan
           <!-- 4 -->
           <div class="ksu-block">
             <div class="ksu-row">
-              ${num(4)}<span>ลงชื่อ</span>${dot("", "flex: 1;")}<span>ผู้ตรวจสอบ</span>
+              ${num(4)}<span>ลงชื่อ</span>${dot(step4?.name || "", "flex: 1;")}<span>ผู้ตรวจสอบ</span>
             </div>
-            <div class="ksu-center">(${dot("", "min-width: 145px;")})</div>
-            <div class="ksu-center">${dot("", "min-width: 150px;")}</div>
+            <div class="ksu-center">(${dot(step4?.name || "", "min-width: 145px;")})</div>
+            <div class="ksu-center">${dot(step4?.position || "", "min-width: 150px;")}</div>
             <div class="ksu-center">
-              วันที่${dot("", "min-width: 34px;")}เดือน${dot("", "min-width: 68px;")}พ.ศ.${dot("", "min-width: 42px;")}
+              วันที่${dot(step4?.parts?.day || "", "min-width: 34px;")}เดือน${dot(step4?.parts?.month || "", "min-width: 68px;")}พ.ศ.${dot(step4?.parts?.year || "", "min-width: 42px;")}
             </div>
           </div>
 
           <!-- 5 -->
           <div class="ksu-block" style="margin-top: 14px;">
             <div class="ksu-row">
-              ${num(5)}<span>ลงชื่อ</span>${dot("", "flex: 1;")}<span>ผู้บังคับบัญชาผู้ตรวจสอบ</span>
+              ${num(5)}<span>ลงชื่อ</span>${dot(step5?.name || "", "flex: 1;")}<span>ผู้บังคับบัญชาผู้ตรวจสอบ</span>
             </div>
-            <div class="ksu-center">(${dot("", "min-width: 145px;")})</div>
-            <div class="ksu-center">${dot("", "min-width: 150px;")}</div>
+            <div class="ksu-center">(${dot(step5?.name || "", "min-width: 145px;")})</div>
+            <div class="ksu-center">${dot(step5?.position || "", "min-width: 150px;")}</div>
             <div class="ksu-center">
-              วันที่${dot("", "min-width: 34px;")}เดือน${dot("", "min-width: 68px;")}พ.ศ.${dot("", "min-width: 42px;")}
+              วันที่${dot(step5?.parts?.day || "", "min-width: 34px;")}เดือน${dot(step5?.parts?.month || "", "min-width: 68px;")}พ.ศ.${dot(step5?.parts?.year || "", "min-width: 42px;")}
             </div>
           </div>
 
           <!-- 6 -->
           <div class="ksu-block" style="margin-top: 14px;">
             <div class="ksu-row">
-              ${num(6)}<span>ลงชื่อ</span>${dot("", "flex: 1;")}<span>ผู้บังคับบัญชาผู้ตรวจสอบ</span>
+              ${num(6)}<span>ลงชื่อ</span>${dot(step6?.name || "", "flex: 1;")}<span>ผู้บังคับบัญชาผู้ตรวจสอบ</span>
             </div>
             <div style="text-align: right; padding-right: 34px;">เหนือขึ้นไป</div>
-            <div class="ksu-center">(${dot("", "min-width: 145px;")})</div>
-            <div class="ksu-center">${dot("", "min-width: 150px;")}</div>
+            <div class="ksu-center">(${dot(step6?.name || "", "min-width: 145px;")})</div>
+            <div class="ksu-center">${dot(step6?.position || "", "min-width: 150px;")}</div>
             <div class="ksu-center">
-              วันที่${dot("", "min-width: 34px;")}เดือน${dot("", "min-width: 68px;")}พ.ศ.${dot("", "min-width: 42px;")}
+              วันที่${dot(step6?.parts?.day || "", "min-width: 34px;")}เดือน${dot(step6?.parts?.month || "", "min-width: 68px;")}พ.ศ.${dot(step6?.parts?.year || "", "min-width: 42px;")}
             </div>
           </div>
         </div>
@@ -517,21 +537,21 @@ export function generateKsuOfficialLeaveHTML({ request = null, user = null, blan
           <!-- 2 -->
           <div class="ksu-block">
             <div style="margin-bottom: 2px;">${num(2)}<span class="ksu-underline">ความเห็นผู้บังคับบัญชาชั้นต้น</span></div>
-            <div>${dot("", "width: 100%;")}</div>
-            <div class="ksu-row" style="margin-top: 6px;"><span>ลงชื่อ</span>${dot("", "flex: 1;")}</div>
-            <div class="ksu-center">(${dot("", "min-width: 170px;")})</div>
-            <div class="ksu-row"><span>ตำแหน่ง</span>${dot("", "flex: 1;")}</div>
-            <div>วันที่${dot("", "min-width: 38px;")}เดือน${dot("", "min-width: 78px;")}พ.ศ.${dot("", "min-width: 46px;")}</div>
+            <div>${dot(step2?.comment || "", "width: 100%;")}</div>
+            <div class="ksu-row" style="margin-top: 6px;"><span>ลงชื่อ</span>${dot(step2?.name || "", "flex: 1;")}</div>
+            <div class="ksu-center">(${dot(step2?.name || "", "min-width: 170px;")})</div>
+            <div class="ksu-row"><span>ตำแหน่ง</span>${dot(step2?.position || "", "flex: 1;")}</div>
+            <div>วันที่${dot(step2?.parts?.day || "", "min-width: 38px;")}เดือน${dot(step2?.parts?.month || "", "min-width: 78px;")}พ.ศ.${dot(step2?.parts?.year || "", "min-width: 46px;")}</div>
           </div>
 
           <!-- 3 -->
           <div class="ksu-block">
             <div style="margin-bottom: 2px;">${num(3)}<span class="ksu-underline">ความเห็นผู้บังคับบัญชาเหนือขึ้นไป</span></div>
-            <div>${dot("", "width: 100%;")}</div>
-            <div class="ksu-row" style="margin-top: 6px;"><span>ลงชื่อ</span>${dot("", "flex: 1;")}</div>
-            <div class="ksu-center">(${dot("", "min-width: 170px;")})</div>
-            <div class="ksu-row"><span>ตำแหน่ง</span>${dot("", "flex: 1;")}</div>
-            <div>วันที่${dot("", "min-width: 38px;")}เดือน${dot("", "min-width: 78px;")}พ.ศ.${dot("", "min-width: 46px;")}</div>
+            <div>${dot(step3?.comment || "", "width: 100%;")}</div>
+            <div class="ksu-row" style="margin-top: 6px;"><span>ลงชื่อ</span>${dot(step3?.name || "", "flex: 1;")}</div>
+            <div class="ksu-center">(${dot(step3?.name || "", "min-width: 170px;")})</div>
+            <div class="ksu-row"><span>ตำแหน่ง</span>${dot(step3?.position || "", "flex: 1;")}</div>
+            <div>วันที่${dot(step3?.parts?.day || "", "min-width: 38px;")}เดือน${dot(step3?.parts?.month || "", "min-width: 78px;")}พ.ศ.${dot(step3?.parts?.year || "", "min-width: 46px;")}</div>
           </div>
 
           <!-- 7 -->
@@ -541,7 +561,7 @@ export function generateKsuOfficialLeaveHTML({ request = null, user = null, blan
               <span style="margin-right: 36px;">${cb(isApproved)} อนุญาต</span>
               <span>${cb(isRejected)} ไม่อนุญาต</span>
             </div>
-            <div class="ksu-row"><span>ลงชื่อ</span>${dot("", "flex: 1;")}</div>
+            <div class="ksu-row"><span>ลงชื่อ</span>${dot(step7?.name || "", "flex: 1;")}</div>
             <div class="ksu-center">(${dot(approverName, "min-width: 170px;")})</div>
             <div class="ksu-center">${dot(approvedDateLine, "min-width: 185px;")}</div>
           </div>

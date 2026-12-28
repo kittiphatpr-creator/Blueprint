@@ -6,6 +6,7 @@ import { LeaveStatusBadge } from "../components/Badge";
 import Modal from "../components/Modal";
 import OfficialLeaveFormModal from "../components/OfficialLeaveFormModal";
 import UserAvatar from "../components/UserAvatar";
+import ApprovalStepsPanel from "../components/ApprovalStepsPanel";
 import { exportLeaveRequestsToCSV } from "../utils/exportExcel";
 import { formatThaiDate, formatThaiDateTime } from "../utils/dateUtils";
 import {
@@ -91,8 +92,11 @@ export default function LeaveApproval() {
     setActionLoading(true);
     setMessage({ text: "", type: "" });
     try {
-      await leaveService.approveLeaveRequest(id);
-      setMessage({ text: "อนุมัติคำขอลางานเรียบร้อยแล้ว", type: "success" });
+      const res = await leaveService.approveLeaveRequest(id);
+      setMessage({
+        text: res?.message || "บันทึกการยืนยันคำขอลางานเรียบร้อยแล้ว",
+        type: "success",
+      });
       loadRequests();
     } catch (err) {
       setMessage({
@@ -153,8 +157,8 @@ export default function LeaveApproval() {
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             {user?.role === "head"
-              ? `พิจารณาคำขอลาของบุคลากรใน ${user?.department_name || "สาขาวิชาของคุณ"}`
-              : "พิจารณาคำขอลาของบุคลากรทั้งคณะวิศวกรรมศาสตร์ (Admin Portal)"}
+              ? `ตรวจสอบและยืนยันคำขอลาใน ${user?.department_name || "สาขาวิชาของคุณ"} (ต้องยืนยันครบทุกคนจึงจะอนุมัติ)`
+              : "ตรวจสอบและกดยืนยันคำขอลาตามขั้นตอนเอกสาร 6 ลำดับ (ต้องยืนยันครบทุกคนจึงจะลาได้)"}
           </p>
         </div>
 
@@ -211,7 +215,7 @@ export default function LeaveApproval() {
           ))}
         </div>
 
-        {user?.role === "admin" && (
+        {["admin", "staff"].includes(user?.role) && (
           <div className="w-full sm:w-auto">
             <select
               value={selectedDept}
@@ -242,11 +246,20 @@ export default function LeaveApproval() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {requests.map((req) => (
+          {requests.map((req) => {
+            const myPendingStep = (req.approval_steps || []).find(
+              (s) =>
+                s.status === "pending" &&
+                (s.assigned_user_id
+                  ? Number(s.assigned_user_id) === Number(user?.id)
+                  : ["admin", "staff", "head"].includes(user?.role))
+            );
+            return (
             <div
               key={req.id}
-              className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition flex flex-col md:flex-row md:items-center justify-between gap-4"
+              className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition space-y-4"
             >
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               {/* Left Info */}
               <div className="flex items-start gap-4">
                 <UserAvatar
@@ -255,7 +268,7 @@ export default function LeaveApproval() {
                   size="modal"
                 />
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-bold text-slate-900 text-base">{req.full_name}</h3>
                     <LeaveStatusBadge status={req.status} />
                   </div>
@@ -296,7 +309,7 @@ export default function LeaveApproval() {
               <div className="flex items-center gap-2 self-end md:self-center shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100 w-full md:w-auto justify-end flex-wrap">
                 <button
                   onClick={() => setPrintRequest(req)}
-                  className="flex items-center gap-1 px-3 py-2 text-xs text-red-800 hover:bg-red-50 border border-red-200 rounded-xl transition font-medium"
+                  className="flex items-center gap-1 px-3 py-2 text-xs text-red-800 hover:bg-red-50 border border-red-200 rounded-xl transition font-medium cursor-pointer"
                   title="พิมพ์ใบลาทางการ"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -305,14 +318,14 @@ export default function LeaveApproval() {
 
                 <button
                   onClick={() => setDetailModalReq(req)}
-                  className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition text-xs font-semibold flex items-center gap-1"
+                  className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition text-xs font-semibold flex items-center gap-1 cursor-pointer"
                   title="ดูรายละเอียดเต็ม"
                 >
                   <Eye className="w-4 h-4" />
                   <span>ดูข้อมูล</span>
                 </button>
 
-                {req.status === "pending" && (
+                {req.status === "pending" && myPendingStep && (
                   <>
                     <button
                       onClick={() => handleApprove(req.id)}
@@ -320,7 +333,7 @@ export default function LeaveApproval() {
                       className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-50 cursor-pointer"
                     >
                       <Check className="w-4 h-4" />
-                      อนุมัติ
+                      ยืนยัน ({myPendingStep.step_title})
                     </button>
                     <button
                       onClick={() => setRejectModalReq(req)}
@@ -333,8 +346,19 @@ export default function LeaveApproval() {
                   </>
                 )}
               </div>
+              </div>
+
+              {/* 6-Step Mandatory Verification Panel */}
+              <ApprovalStepsPanel
+                request={req}
+                currentUser={user}
+                interactive={true}
+                onUpdated={loadRequests}
+                onToast={setMessage}
+              />
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -395,7 +419,7 @@ export default function LeaveApproval() {
         isOpen={!!detailModalReq}
         onClose={() => setDetailModalReq(null)}
         title="รายละเอียดคำขอลางาน"
-        maxWidth="max-w-lg"
+        maxWidth="max-w-2xl"
       >
         {detailModalReq && (
           <div className="space-y-4">
@@ -443,6 +467,19 @@ export default function LeaveApproval() {
                 </button>
               </div>
             )}
+
+            <ApprovalStepsPanel
+              request={detailModalReq}
+              currentUser={user}
+              interactive={true}
+              onUpdated={async (updatedLeave) => {
+                await loadRequests();
+                if (updatedLeave) {
+                  setDetailModalReq((prev) => (prev ? { ...prev, ...updatedLeave } : null));
+                }
+              }}
+              onToast={setMessage}
+            />
 
             <div className="pt-2 flex justify-between gap-2 border-t border-slate-100">
               <button

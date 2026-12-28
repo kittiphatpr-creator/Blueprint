@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { employeeService } from "../services/employeeService";
+import { leaveService } from "../services/leaveService";
 import { useAuth } from "../context/AuthContext";
 import { ROLES, ROLE_LABELS } from "../utils/permissions";
 import { RoleBadge } from "../components/Badge";
@@ -18,7 +19,18 @@ import {
   Check,
   X,
   RefreshCw,
+  ListChecks,
+  Lock,
 } from "lucide-react";
+
+const CIRCLED_NUMS = {
+  "2": "❷",
+  "3": "❸",
+  "4": "❹",
+  "5": "❺",
+  "6": "❻",
+  "7": "❼",
+};
 
 const ROLE_OPTIONS = [
   { value: ROLES.ADMIN, label: "ผู้ดูแลระบบ (Admin)" },
@@ -32,8 +44,8 @@ const PERMISSION_MATRIX = [
   { feature: "ดูประวัติการลาของตนเอง & ปฏิทินคณะ", admin: true, staff: true, head: true, lecturer: true },
   { feature: "ดูข้อมูลบุคลากรคณะ & ปรับเพิ่มวันลา", admin: true, staff: true, head: true, lecturer: false },
   { feature: "อัปเดตสถานะคำขอ & ส่งออกรายงานรวม Excel", admin: true, staff: true, head: true, lecturer: false },
-  { feature: "พิจารณาอนุมัติ / ปฏิเสธคำขอลา", admin: true, staff: false, head: true, lecturer: false },
-  { feature: "จัดการสิทธิ์ผู้จัดการ (ปรับบทบาทผู้ใช้)", admin: true, staff: true, head: false, lecturer: false },
+  { feature: "กดยืนยัน / พิจารณาอนุมัติคำขอลาตามขั้นตอนที่ได้รับมอบหมาย", admin: true, staff: true, head: true, lecturer: false },
+  { feature: "จัดการสิทธิ์ผู้จัดการ & กำหนดผังผู้ยืนยัน 6 ขั้นตอน", admin: true, staff: true, head: false, lecturer: false },
   { feature: "ลบข้อมูลบุคลากร / สิทธิ์ผู้ดูแลสูงสุด", admin: true, staff: false, head: false, lecturer: false },
 ];
 
@@ -41,6 +53,9 @@ export default function RoleManagement() {
   const { user } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [approvalSteps, setApprovalSteps] = useState([]);
+  const [savingSteps, setSavingSteps] = useState(false);
+  const [stepsDirty, setStepsDirty] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
@@ -55,18 +70,62 @@ export default function RoleManagement() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [empData, deptData] = await Promise.all([
+      const [empData, deptData, stepsData] = await Promise.all([
         employeeService.getEmployees(),
         employeeService.getDepartments(),
+        leaveService.getApprovalConfig().catch(() => []),
       ]);
       setEmployees(Array.isArray(empData) ? empData : []);
       setDepartments(Array.isArray(deptData) ? deptData : []);
+      setApprovalSteps(Array.isArray(stepsData) ? stepsData : []);
+      setStepsDirty(false);
       setDrafts({});
     } catch (err) {
       console.error("Failed to load employees for role management:", err);
       setMessage({ text: "ไม่สามารถโหลดรายชื่อบุคลากรได้", type: "error" });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleStepChange = (stepOrder, field, value) => {
+    setApprovalSteps((prev) =>
+      prev.map((s) => (s.step_order === stepOrder ? { ...s, [field]: value } : s))
+    );
+    setStepsDirty(true);
+  };
+
+  const handleSaveApprovalSteps = async () => {
+    const activeCount = approvalSteps.filter((s) => s.is_active).length;
+    if (activeCount === 0) {
+      setMessage({ text: "ต้องเปิดใช้งานอย่างน้อย 1 ขั้นตอนในการยืนยัน", type: "error" });
+      return;
+    }
+    setSavingSteps(true);
+    setMessage({ text: "", type: "" });
+    try {
+      const payload = approvalSteps.map((s) => ({
+        step_order: s.step_order,
+        title: s.title,
+        approver_user_id: s.approver_user_id ? parseInt(s.approver_user_id, 10) : null,
+        is_active: Boolean(s.is_active),
+      }));
+      const res = await leaveService.updateApprovalConfig(payload);
+      if (Array.isArray(res?.steps)) {
+        setApprovalSteps(res.steps);
+      }
+      setStepsDirty(false);
+      setMessage({
+        text: `บันทึกผังผู้ยืนยันคำขอลาเรียบร้อยแล้ว (เปิดใช้งาน ${activeCount} ขั้นตอน — ต้องกดยืนยันครบทุกคนจึงจะอนุมัติ)`,
+        type: "success",
+      });
+    } catch (err) {
+      setMessage({
+        text: err.response?.data?.message || "ไม่สามารถบันทึกผังผู้ยืนยันได้",
+        type: "error",
+      });
+    } finally {
+      setSavingSteps(false);
     }
   };
 
@@ -217,6 +276,155 @@ export default function RoleManagement() {
           </button>
         </div>
       )}
+
+      {/* 6-Step Mandatory Approval Chain Configuration */}
+      <div className="bg-white rounded-2xl border-2 border-red-200/80 shadow-xs overflow-hidden">
+        <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-red-800 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="p-2 bg-white/15 rounded-xl shrink-0 mt-0.5">
+              <ListChecks className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold flex flex-wrap items-center gap-2">
+                <span>ผังผู้ยืนยันคำขอลา 6 ขั้นตอน (ตามแบบฟอร์ม มกส.)</span>
+                <span className="inline-flex items-center gap-1 text-[11px] bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-full font-extrabold">
+                  <Lock className="w-3 h-3" />
+                  ต้องกดยืนยันครบทุกคนจึงจะลาได้
+                </span>
+              </h2>
+              <p className="text-xs text-red-100 mt-1">
+                กำหนดรายชื่อผู้มีอำนาจตรวจสอบและยืนยันในแต่ละช่อง — หากยังยืนยันไม่ครบทุกขั้นตอนที่เปิดใช้งาน คำขอลาจะยังไม่ผ่านอนุมัติ (ไม่สามารถลาและไม่หักวันลา)
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSaveApprovalSteps}
+            disabled={savingSteps || loading}
+            className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold transition shrink-0 cursor-pointer shadow-sm ${
+              stepsDirty
+                ? "bg-amber-400 hover:bg-amber-300 text-slate-950 ring-2 ring-white/40"
+                : "bg-white/15 hover:bg-white/25 text-white border border-white/25"
+            } disabled:opacity-50`}
+          >
+            <Save className="w-4 h-4" />
+            <span>{savingSteps ? "กำลังบันทึก..." : "บันทึกผังผู้ยืนยันทั้งหมด"}</span>
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {loading ? (
+            <div className="py-10 flex justify-center">
+              <div className="w-8 h-8 border-4 border-red-800 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {approvalSteps.map((step) => {
+                const isActive = Boolean(step.is_active);
+                const docSymbol = CIRCLED_NUMS[String(step.doc_number)] || `#${step.step_order}`;
+                return (
+                  <div
+                    key={step.step_order}
+                    className={`p-4 rounded-2xl border-2 transition-all ${
+                      isActive
+                        ? "border-slate-200 bg-slate-50/70 hover:border-red-300"
+                        : "border-dashed border-slate-200 bg-slate-100/60 opacity-65"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className={`inline-flex items-center justify-center w-8 h-8 rounded-xl text-sm font-black shrink-0 ${
+                            isActive ? "bg-red-800 text-white" : "bg-slate-300 text-slate-600"
+                          }`}
+                        >
+                          {docSymbol}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-md">
+                              ลำดับที่ {step.step_order}
+                            </span>
+                            <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                              {step.title}
+                            </h3>
+                          </div>
+                          {step.description && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">{step.description}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0 select-none">
+                        <input
+                          type="checkbox"
+                          checked={isActive}
+                          onChange={(e) =>
+                            handleStepChange(step.step_order, "is_active", e.target.checked)
+                          }
+                          className="w-4 h-4 rounded text-red-800 focus:ring-red-800 cursor-pointer"
+                        />
+                        <span
+                          className={`text-[11px] font-bold ${
+                            isActive ? "text-emerald-700" : "text-slate-500"
+                          }`}
+                        >
+                          {isActive ? "บังคับยืนยัน" : "ปิดใช้"}
+                        </span>
+                      </label>
+                    </div>
+
+                    <div className="mt-2">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        ผู้มีสิทธิ์กดยืนยันในช่องนี้
+                      </label>
+                      <select
+                        value={step.approver_user_id || ""}
+                        disabled={!isActive}
+                        onChange={(e) =>
+                          handleStepChange(
+                            step.step_order,
+                            "approver_user_id",
+                            e.target.value ? parseInt(e.target.value, 10) : null
+                          )
+                        }
+                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-800/20 focus:border-red-800 disabled:bg-slate-100 disabled:text-slate-400"
+                      >
+                        <option value="">-- ไม่เจาะจงรายบุคคล (Admin / Staff / Head กดแทนได้) --</option>
+                        {employees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.full_name} ({ROLE_LABELS[emp.role] || emp.role})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
+            <p>
+              เปิดใช้งานบังคับยืนยันทั้งหมด{" "}
+              <strong className="text-red-800 font-extrabold">
+                {approvalSteps.filter((s) => s.is_active).length} / {approvalSteps.length} ขั้นตอน
+              </strong>{" "}
+              — ผู้ยื่นลาจะได้รับอนุมัติเมื่อผู้ยืนยันที่กำหนดไว้กดยืนยันครบทั้ง{" "}
+              <strong className="text-slate-900">
+                {approvalSteps.filter((s) => s.is_active).length} คน
+              </strong>{" "}
+              เท่านั้น
+            </p>
+            {stepsDirty && (
+              <span className="text-amber-700 font-bold">
+                * มีการแก้ไขที่ยังไม่บันทึก กรุณากดปุ่ม "บันทึกผังผู้ยืนยันทั้งหมด"
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* 4 Role Summary Filter Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

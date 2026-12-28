@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { LeaveStatusBadge } from "../components/Badge";
 import Modal from "../components/Modal";
 import OfficialLeaveFormModal from "../components/OfficialLeaveFormModal";
+import ApprovalStepsPanel from "../components/ApprovalStepsPanel";
 import { exportLeaveRequestsToCSV } from "../utils/exportExcel";
 import { formatThaiDate, formatThaiDateTime } from "../utils/dateUtils";
 import {
@@ -184,7 +185,14 @@ export default function LeaveHistory() {
                       {req.reason}
                     </td>
                     <td className="px-5 py-4">
-                      <LeaveStatusBadge status={req.status} />
+                      <div className="flex flex-col items-start gap-1">
+                        <LeaveStatusBadge status={req.status} />
+                        {req.approval_summary && req.approval_summary.total_steps > 0 && (
+                          <span className="text-[10px] font-bold text-slate-500">
+                            ยืนยันแล้ว {req.approval_summary.approved_count}/{req.approval_summary.total_steps} คน
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
@@ -218,7 +226,7 @@ export default function LeaveHistory() {
         isOpen={!!selectedRequest}
         onClose={() => setSelectedRequest(null)}
         title="รายละเอียดคำขอลางาน"
-        maxWidth="max-w-lg"
+        maxWidth="max-w-2xl"
       >
         {selectedRequest && (
           <div className="space-y-4">
@@ -268,6 +276,13 @@ export default function LeaveHistory() {
                 </button>
               </div>
             )}
+
+            {/* 6-Step Verification Progress */}
+            <ApprovalStepsPanel
+              request={selectedRequest}
+              currentUser={user}
+              interactive={false}
+            />
 
             {/* Approval Info */}
             {selectedRequest.status === "approved" && (
