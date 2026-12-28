@@ -110,13 +110,13 @@ export default function SalaryEvaluationCard({
   return (
     <div
       className={`bg-white rounded-2xl border shadow-xs overflow-hidden transition-all ${
-        has_salary_impact
+        is_leave_exceeded
           ? "border-red-400 ring-2 ring-red-500/15"
           : "border-slate-200/80"
       }`}
     >
       {/* Top Red Alert Banner when exceeded */}
-      {has_salary_impact && (
+      {is_leave_exceeded && (
         <div className="bg-gradient-to-r from-red-700 via-rose-700 to-red-800 text-white px-4 sm:px-5 py-3 flex items-start gap-3">
           <div className="p-1.5 bg-white/15 rounded-xl shrink-0 mt-0.5">
             <ShieldAlert className="w-5 h-5 text-amber-300" />
@@ -125,24 +125,13 @@ export default function SalaryEvaluationCard({
             <p className="font-extrabold tracking-tight">
               แจ้งเตือนเกินเกณฑ์รอบประเมินเงินเดือน — ถ้าเกินนี้มีผลกับการเลื่อนขั้นเงินเดือน
             </p>
-            <ul className="text-[11px] sm:text-xs text-red-100 space-y-0.5 list-disc pl-4">
-              {is_leave_exceeded && (
-                <li>
-                  <strong>ลาป่วย + ลากิจส่วนตัว</strong> ใน{roundStats.label} รวมเป็น{" "}
-                  <strong className="text-amber-200">
-                    {sick_personal_times} ครั้ง / {sick_personal_days} วัน
-                  </strong>{" "}
-                  (เกณฑ์ไม่เกิน {max_leave_times} ครั้ง / {max_leave_days} วัน)
-                </li>
-              )}
-              {is_late_exceeded && (
-                <li>
-                  <strong>การมาสาย</strong> ใน{roundStats.label} รวมเป็น{" "}
-                  <strong className="text-amber-200">{late_count} ครั้ง</strong> (เกณฑ์ไม่เกิน{" "}
-                  {max_late_times} ครั้ง)
-                </li>
-              )}
-            </ul>
+            <p className="text-[11px] sm:text-xs text-red-100">
+              <strong>ลาป่วย + ลากิจส่วนตัว</strong> ใน{roundStats.label} รวมเป็น{" "}
+              <strong className="text-amber-200">
+                {sick_personal_times} ครั้ง / {sick_personal_days} วัน
+              </strong>{" "}
+              (เกณฑ์ไม่เกิน {max_leave_times} ครั้ง / {max_leave_days} วัน)
+            </p>
           </div>
         </div>
       )}
@@ -153,7 +142,7 @@ export default function SalaryEvaluationCard({
           <div className="flex items-center gap-3 min-w-0">
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
-                has_salary_impact
+                is_leave_exceeded
                   ? "bg-gradient-to-br from-red-600 to-rose-800 text-white"
                   : "bg-gradient-to-br from-red-800 to-slate-900 text-white"
               }`}
@@ -165,7 +154,7 @@ export default function SalaryEvaluationCard({
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
                   เกณฑ์ประเมินเลื่อนขั้นเงินเดือน (รอบ 6 เดือน)
                 </h2>
-                {has_salary_impact ? (
+                {is_leave_exceeded ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-red-100 text-red-800 border border-red-200 px-2.5 py-0.5 rounded-full whitespace-nowrap">
                     <AlertTriangle className="w-3.5 h-3.5" />
                     เกินเกณฑ์ • มีผลเลื่อนขั้น
@@ -228,8 +217,8 @@ export default function SalaryEvaluationCard({
           </div>
         </div>
 
-        {/* 3 Balanced Medium Metric Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        {/* 2 Balanced Medium Metric Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {/* Card 1: ลาป่วย + ลากิจ (ครั้ง) */}
           <div
             className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
@@ -379,109 +368,6 @@ export default function SalaryEvaluationCard({
               {is_leave_days_exceeded
                 ? "⚠️ เกินเกณฑ์ — มีผลกับการเลื่อนขั้นเงินเดือน"
                 : `ไม่เกิน ${max_leave_days} วัน/รอบ (*เกินนี้มีผลเลื่อนขั้นเงินเดือน)`}
-            </p>
-          </div>
-
-          {/* Card 3: การมาสาย (ครั้ง) */}
-          <div
-            className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-              is_late_exceeded
-                ? "bg-red-50/70 border-red-300"
-                : late_count >= 7
-                ? "bg-amber-50/60 border-amber-200"
-                : "bg-slate-50/70 border-slate-200/80 hover:border-indigo-200"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 mb-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <div
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                    is_late_exceeded
-                      ? "bg-red-600 text-white"
-                      : "bg-indigo-100 text-indigo-700"
-                  }`}
-                >
-                  <Clock className="w-4 h-4" />
-                </div>
-                <span className="text-xs sm:text-sm font-bold text-slate-800 whitespace-nowrap truncate">
-                  การมาสาย (ครั้ง)
-                </span>
-              </div>
-
-              <span
-                className={`text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap ${
-                  is_late_exceeded
-                    ? "bg-red-600 text-white"
-                    : "bg-indigo-100/80 text-indigo-800"
-                }`}
-              >
-                {is_late_exceeded
-                  ? `เกิน ${late_count - max_late_times} ครั้ง`
-                  : `เหลือ ${remainLate} ครั้ง`}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 mb-2.5">
-              <div className="flex items-baseline gap-1.5">
-                <span
-                  className={`text-2xl sm:text-3xl font-black tracking-tight leading-none ${
-                    is_late_exceeded ? "text-red-700" : "text-slate-900"
-                  }`}
-                >
-                  {late_count}
-                </span>
-                <span className="text-sm font-bold text-slate-400">
-                  / {max_late_times} ครั้ง
-                </span>
-              </div>
-
-              {canEditLate && (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={savingLate || late_count <= 0}
-                    onClick={() => handleAdjustLate(-1)}
-                    className="w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 flex items-center justify-center disabled:opacity-40 transition cursor-pointer"
-                    title="ลดจำนวนครั้งมาสาย"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={savingLate}
-                    onClick={() => handleAdjustLate(1)}
-                    className="w-7 h-7 rounded-lg bg-red-800 hover:bg-red-900 text-white flex items-center justify-center disabled:opacity-40 transition cursor-pointer"
-                    title="เพิ่มจำนวนครั้งมาสาย"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="w-full h-2.5 bg-white rounded-full overflow-hidden border border-slate-200/70">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  is_late_exceeded
-                    ? "bg-red-600"
-                    : late_count >= 7
-                    ? "bg-amber-500"
-                    : "bg-indigo-500"
-                }`}
-                style={{ width: `${latePct}%` }}
-              />
-            </div>
-
-            <p
-              className={`text-[11px] mt-2 leading-snug ${
-                is_late_exceeded
-                  ? "text-red-700 font-bold"
-                  : "text-slate-500"
-              }`}
-            >
-              {is_late_exceeded
-                ? "⚠️ เกินเกณฑ์ — มีผลกับการเลื่อนขั้นเงินเดือน"
-                : `ไม่เกิน ${max_late_times} ครั้ง/รอบ (*เกินนี้มีผลเลื่อนขั้นเงินเดือน)`}
             </p>
           </div>
         </div>
