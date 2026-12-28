@@ -78,7 +78,7 @@ export default function LeaveHistory() {
     setExporting(true);
     try {
       await leaveService.downloadEvaluationExcel({
-        scope: user?.role === "lecturer" ? "me" : "all",
+        scope: "me",
       });
     } catch (err) {
       console.error("Export Excel error:", err);
