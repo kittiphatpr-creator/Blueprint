@@ -17,6 +17,8 @@ import {
   XCircle,
   Printer,
   Download,
+  Trash2,
+  AlertCircle,
 } from "lucide-react";
 
 // เปิดดูเอกสารแนบ/ใบรับรองแพทย์อย่างปลอดภัย รองรับทั้ง Base64 และ URL
@@ -50,6 +52,29 @@ export default function LeaveHistory() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [printRequest, setPrintRequest] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [canceling, setCanceling] = useState(false);
+  const [message, setMessage] = useState({ text: "", type: "" });
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget || canceling) return;
+    setCanceling(true);
+    setMessage({ text: "", type: "" });
+    try {
+      const res = await leaveService.cancelLeaveRequest(cancelTarget.id);
+      setMessage({ text: res?.message || "ยกเลิกคำขอลางานเรียบร้อยแล้ว", type: "success" });
+      setCancelTarget(null);
+      if (selectedRequest?.id === cancelTarget.id) setSelectedRequest(null);
+      await loadRequests();
+    } catch (err) {
+      setMessage({
+        text: err.response?.data?.message || "ไม่สามารถยกเลิกคำขอลาได้",
+        type: "error",
+      });
+    } finally {
+      setCanceling(false);
+    }
+  };
 
   const loadRequests = async () => {
     setLoading(true);
@@ -119,6 +144,29 @@ export default function LeaveHistory() {
           </Link>
         </div>
       </div>
+
+      {/* Toast Message */}
+      {message.text && (
+        <div
+          className={`p-4 rounded-2xl flex items-center justify-between text-sm ${
+            message.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : "bg-red-50 text-red-800 border border-red-200"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {message.type === "success" ? <CheckCircle className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+            <span className="font-semibold">{message.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMessage({ text: "", type: "" })}
+            className="text-xs font-bold underline cursor-pointer"
+          >
+            ปิด
+          </button>
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -206,11 +254,22 @@ export default function LeaveHistory() {
                         </button>
                         <button
                           onClick={() => setSelectedRequest(req)}
-                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
+                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                           title="ดูรายละเอียด"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
+                        {req.status === "pending" && (
+                          <button
+                            type="button"
+                            onClick={() => setCancelTarget(req)}
+                            className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg transition font-semibold cursor-pointer"
+                            title="ยกเลิกคำขอลา"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">ยกเลิก</span>
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -321,6 +380,50 @@ export default function LeaveHistory() {
               >
                 <Printer className="w-4 h-4" />
                 <span>พิมพ์ใบลาทางการ (PDF/Print)</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Cancel Confirmation Modal */}
+      <Modal
+        isOpen={!!cancelTarget}
+        onClose={() => setCancelTarget(null)}
+        title="ยืนยันการยกเลิกคำขอลางาน"
+        maxWidth="max-w-sm"
+      >
+        {cancelTarget && (
+          <div className="space-y-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                ต้องการยกเลิกคำขอ{cancelTarget.leave_type_name}นี้ใช่หรือไม่?
+              </p>
+              <p className="text-xs text-slate-600 mt-1">
+                {formatThaiDate(cancelTarget.start_date)} – {formatThaiDate(cancelTarget.end_date)} ({Number(cancelTarget.days_count)} วัน)
+              </p>
+              <p className="text-[11px] text-rose-600 mt-2">
+                เมื่อยกเลิกแล้ว คำขอนี้จะถูกลบออกจากคิวรอการยืนยันทันที
+              </p>
+            </div>
+            <div className="flex justify-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-100 cursor-pointer"
+              >
+                ปิดไว้ก่อน
+              </button>
+              <button
+                type="button"
+                disabled={canceling}
+                onClick={handleConfirmCancel}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {canceling ? "กำลังยกเลิก..." : "ยืนยันยกเลิกคำขอ"}
               </button>
             </div>
           </div>

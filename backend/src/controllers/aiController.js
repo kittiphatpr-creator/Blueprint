@@ -1,6 +1,6 @@
 const pool = require("../config/db");
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 /**
  * ดึงข้อมูลวันลาคงเหลือตามสิทธิ์
@@ -126,7 +126,8 @@ function smartAssistantReply(data, me, rawMessage) {
     if (msg.includes("ใคร") && (msg.includes("มากที่สุด") || msg.includes("เยอะที่สุด"))) {
       let topPerson = null;
       let maxUsed = -1;
-      let targetType = msg.includes("พักร้อน") ? "ลาพักร้อน" : (msg.includes("กิจ") ? "ลากิจ" : "ลาป่วย");
+      let targetType = (msg.includes("พักร้อน") || msg.includes("พักผ่อน")) ? "พัก" : (msg.includes("กิจ") ? "กิจ" : "ป่วย");
+      let displayType = targetType === "พัก" ? "ลาพักผ่อน" : (targetType === "กิจ" ? "ลากิจส่วนตัว" : "ลาป่วย");
 
       for (const p of data.people) {
         const bal = p.balances.find((b) => b.type.includes(targetType));
@@ -137,9 +138,9 @@ function smartAssistantReply(data, me, rawMessage) {
       }
 
       if (topPerson && maxUsed > 0) {
-        return `📊 บุคลากรที่ใช้**${targetType}**มากที่สุด คือ:\n👉 **${topPerson.name}** (ใช้ไปแล้ว ${topPerson.used} วัน จากสิทธิ์ ${topPerson.total} วัน)`;
+        return `📊 บุคลากรที่ใช้**${displayType}**มากที่สุด คือ:\n👉 **${topPerson.name}** (ใช้ไปแล้ว ${topPerson.used} วัน จากสิทธิ์ ${topPerson.total} วัน)`;
       } else {
-        return `📊 ในปี ${yearThai} ยังไม่มีบุคลากรท่านใดใช้สิทธิ์ ${targetType} ครับ`;
+        return `📊 ในปี ${yearThai} ยังไม่มีบุคลากรท่านใดใช้สิทธิ์ ${displayType} ครับ`;
       }
     }
 

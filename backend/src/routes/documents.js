@@ -1,18 +1,14 @@
 const express = require("express");
 const multer = require("multer");
-const path = require("path");
 const router = express.Router();
 const documentController = require("../controllers/documentController");
 const { requireAuth } = require("../middleware/auth");
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, path.join(__dirname, "../../uploads")),
-  filename: (req, file, cb) => {
-    const uniqueName = `${Date.now()}-${file.originalname}`;
-    cb(null, uniqueName);
-  },
+// เก็บใน Memory แล้วบันทึกลงฐานข้อมูลถาวร (ป้องกันไฟล์หายเมื่อ Render รีสตาร์ท)
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB
 });
-const upload = multer({ storage });
 
 router.use(requireAuth);
 

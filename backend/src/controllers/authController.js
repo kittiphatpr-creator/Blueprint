@@ -312,8 +312,9 @@ async function registerWithGoogle(req, res) {
       return res.status(400).json({ message: `รหัสบุคลากร (${employee_code}) มีผู้ใช้งานในระบบแล้ว` });
     }
 
-    const isOwnerAdmin = email === "phongsakorn.ka@ksu.ac.th" || email.startsWith("admin");
-    const assignedRole = isOwnerAdmin ? "admin" : (role && ["lecturer", "head", "staff"].includes(role) ? role : "lecturer");
+    const isOwnerAdmin = email === "phongsakorn.ka@ksu.ac.th";
+    // บังคับบัญชีสมัครใหม่เริ่มต้นเป็น lecturer เสมอ (ป้องกันตั้งสิทธิ์ staff/head เอง; แอดมินสามารถปรับเพิ่มให้ได้ในหน้า สิทธิ์ผู้จัดการ)
+    const assignedRole = isOwnerAdmin ? "admin" : "lecturer";
     const deptId = department_id ? parseInt(department_id, 10) : null;
 
     const insertResult = await pool.query(

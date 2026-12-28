@@ -14,6 +14,7 @@ import {
   User,
   Shield,
   ShieldCheck,
+  FileClock,
   X,
 } from "lucide-react";
 
@@ -38,6 +39,12 @@ export default function Sidebar({ isOpen, onClose }) {
       name: "สิทธิ์ผู้จัดการ",
       to: "/role-management",
       icon: ShieldCheck,
+      roles: [ROLES.STAFF, ROLES.ADMIN],
+    },
+    {
+      name: "ประวัติการทำงาน",
+      to: "/audit-logs",
+      icon: FileClock,
       roles: [ROLES.STAFF, ROLES.ADMIN],
     },
     {

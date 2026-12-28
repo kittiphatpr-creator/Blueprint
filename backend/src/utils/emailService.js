@@ -305,9 +305,49 @@ async function sendLeaveRejectedNotification({ to, applicantName, approverName, 
   return sendMail({ to, subject, html });
 }
 
+/**
+ * 4. แจ้งเตือนผู้ยืนยันลำดับถัดไปในสายการอนุมัติ 6 ขั้นตอน (Sequential Next-Approver Notification)
+ */
+async function sendNextStepApprovalNotification({
+  to,
+  nextApproverName,
+  nextStepOrder,
+  nextStepTitle,
+  prevApproverName,
+  prevStepTitle,
+  applicantName,
+  leaveType,
+  startDate,
+  endDate,
+  daysCount,
+  approvedCount,
+  totalSteps,
+}) {
+  const subject = `[ถึงคิวยืนยันขั้นที่ ${nextStepOrder}/${totalSteps}] คำขอ${leaveType}ของ ${applicantName}`;
+  const html = buildCrimsonEmailTemplate({
+    badgeText: `ถึงคิวยืนยันขั้นที่ ${nextStepOrder} / ${totalSteps} (${approvedCount}/${totalSteps} คนแล้ว)`,
+    headline: `กรุณายืนยันคำขอลา — ${nextStepTitle}`,
+    greeting: `เรียน คุณ${nextApproverName || "ผู้มีอำนาจตรวจสอบและยืนยัน"}`,
+    introHtml: `<strong>${prevApproverName}</strong> ได้ยืนยันขั้นตอน <strong>${prevStepTitle}</strong> เรียบร้อยแล้ว ขณะนี้ถึงคิวของคุณในขั้นตอน <strong style="color: #991b1b;">${nextStepTitle}</strong> (ต้องยืนยันครบทั้ง ${totalSteps} คน คำขอลาจึงจะอนุมัติ)`,
+    rows: [
+      { label: "ผู้ยื่นขอลา", value: applicantName, bold: true, valueColor: "#111827" },
+      { label: "ประเภทการลา", value: leaveType, bold: true, valueColor: "#991b1b" },
+      { label: "ช่วงวันที่ลา", value: formatThaiDateRange(startDate, endDate), bold: true },
+      { label: "จำนวนวันลา", value: `${Number(daysCount)} วัน`, bold: true, valueColor: "#991b1b" },
+      { label: "ความคืบหน้า", value: `ยืนยันแล้ว ${approvedCount} / ${totalSteps} ขั้นตอน`, bold: true, valueColor: "#b45309" },
+      { label: "ขั้นตอนของคุณ", value: `ลำดับที่ ${nextStepOrder}: ${nextStepTitle}`, bold: true, valueColor: "#7f1d1d" },
+    ],
+    ctaText: "เข้าสู่ระบบเพื่อกดยืนยัน",
+    ctaUrl: `${APP_URL}/leave-approval`,
+  });
+
+  return sendMail({ to, subject, html });
+}
+
 module.exports = {
   sendMail,
   sendNewLeaveNotification,
   sendLeaveApprovedNotification,
   sendLeaveRejectedNotification,
+  sendNextStepApprovalNotification,
 };

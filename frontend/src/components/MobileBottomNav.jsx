@@ -7,11 +7,12 @@ import {
   Users,
   User,
   CheckSquare,
+  ClipboardList,
 } from "lucide-react";
 
 export default function MobileBottomNav() {
   const { user } = useAuth();
-  const isApprover = user?.role === "head" || user?.role === "admin";
+  const isApprover = ["head", "staff", "admin"].includes(user?.role);
 
   const navItems = [
     {
@@ -29,11 +30,17 @@ export default function MobileBottomNav() {
       icon: CalendarDays,
       label: "ปฏิทิน",
     },
-    {
-      to: "/employees",
-      icon: Users,
-      label: "บุคลากร",
-    },
+    isApprover
+      ? {
+          to: "/employees",
+          icon: Users,
+          label: "บุคลากร",
+        }
+      : {
+          to: "/leave-status",
+          icon: ClipboardList,
+          label: "สถานะคำขอ",
+        },
     {
       to: "/profile",
       icon: User,

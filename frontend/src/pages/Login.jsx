@@ -72,11 +72,8 @@ export default function Login() {
     setError("");
     setLoading(true);
 
-    const emailInput = document.querySelector('input[type="email"]')?.value || email;
-    const passwordInput =
-      document.querySelector('input[type="password"]')?.value ||
-      document.querySelector('input[type="text"]')?.value ||
-      password;
+    const emailInput = document.querySelector('input[name="username"]')?.value || email;
+    const passwordInput = document.querySelector('input[name="password"]')?.value || password;
 
     const cleanEmail = (emailInput || email).trim().toLowerCase();
     const cleanPassword = (passwordInput || password).trim();
@@ -310,31 +307,11 @@ export default function Login() {
                     </div>
                   </div>
 
-                  {/* บทบาทในระบบ */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      บทบาทในระบบ
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { id: "lecturer", label: "อาจารย์" },
-                        { id: "head", label: "หัวหน้าสาขา" },
-                        { id: "staff", label: "เจ้าหน้าที่" },
-                      ].map((r) => (
-                        <button
-                          key={r.id}
-                          type="button"
-                          onClick={() => setRegForm({ ...regForm, role: r.id })}
-                          className={`py-2 px-1 text-xs font-bold rounded-xl border transition text-center ${
-                            regForm.role === r.id
-                              ? "bg-red-800 text-white border-red-800 shadow-xs"
-                              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                          }`}
-                        >
-                          {r.label}
-                        </button>
-                      ))}
-                    </div>
+                  {/* หมายเหตุบทบาทในระบบ */}
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                    บัญชีที่ลงทะเบียนใหม่จะได้รับสิทธิ์เริ่มต้นเป็น{" "}
+                    <strong className="text-slate-900">อาจารย์ / บุคลากร</strong>{" "}
+                    (ผู้ดูแลระบบหรือเจ้าหน้าที่สามารถปรับสิทธิ์เพิ่มให้ได้ภายหลัง)
                   </div>
 
                   {/* เบอร์โทรศัพท์ */}

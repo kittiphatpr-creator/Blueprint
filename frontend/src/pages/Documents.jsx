@@ -117,8 +117,14 @@ export default function Documents() {
   };
 
   const handleOpenDoc = (doc) => {
-    // If it's a real uploaded file that starts with http or is not sample dummy
-    if (doc.file_url && (doc.file_url.startsWith("http://") || doc.file_url.startsWith("https://") || doc.file_url.startsWith("/uploads/doc-"))) {
+    // ถ้าเป็นไฟล์ที่อัปโหลดจริง (เก็บถาวรใน DB /api/files/... หรือลิงก์ภายนอก)
+    if (
+      doc.file_url &&
+      (doc.file_url.startsWith("/api/files/") ||
+        doc.file_url.startsWith("http://") ||
+        doc.file_url.startsWith("https://") ||
+        doc.file_url.startsWith("/uploads/doc-"))
+    ) {
       window.open(doc.file_url, "_blank");
     } else {
       // Open our official interactive A4 printable template modal

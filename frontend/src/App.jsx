@@ -10,6 +10,7 @@ import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import Employees from "./pages/Employees";
 import RoleManagement from "./pages/RoleManagement";
+import AuditLogs from "./pages/AuditLogs";
 import LeaveRequest from "./pages/LeaveRequest";
 import LeaveHistory from "./pages/LeaveHistory";
 import LeaveStatusUpdate from "./pages/LeaveStatusUpdate";
@@ -80,13 +81,14 @@ export default function App() {
                 <Route path="/employees" element={<Employees />} />
               </Route>
 
-              {/* สิทธิ์ผู้จัดการ — เฉพาะแอดมินและเจ้าหน้าที่เท่านั้น */}
+              {/* สิทธิ์ผู้จัดการ & ประวัติการทำงาน — เฉพาะแอดมินและเจ้าหน้าที่เท่านั้น */}
               <Route
                 element={
                   <RoleRoute allowedRoles={[ROLES.STAFF, ROLES.ADMIN]} />
                 }
               >
                 <Route path="/role-management" element={<RoleManagement />} />
+                <Route path="/audit-logs" element={<AuditLogs />} />
               </Route>
 
               <Route path="/unauthorized" element={<Unauthorized />} />

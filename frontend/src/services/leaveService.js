@@ -49,6 +49,11 @@ export const leaveService = {
     return response.data;
   },
 
+  async cancelLeaveRequest(requestId) {
+    const response = await api.delete(`/leave-requests/${requestId}/cancel`);
+    return response.data;
+  },
+
   async getMyLeaveBalance(year) {
     const response = await api.get("/leave-balances/me", { params: { year } });
     return response.data;

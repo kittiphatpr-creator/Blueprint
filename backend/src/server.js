@@ -13,6 +13,8 @@ const documentRoutes = require("./routes/documents");
 const notificationRoutes = require("./routes/notifications");
 const dashboardRoutes = require("./routes/dashboard");
 const aiRoutes = require("./routes/ai");
+const fileRoutes = require("./routes/files");
+const auditLogRoutes = require("./routes/auditLogs");
 
 const app = express();
 
@@ -31,6 +33,8 @@ app.use("/api/documents", documentRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/files", fileRoutes);
+app.use("/api/audit-logs", auditLogRoutes);
 
 // เสิร์ฟ Frontend Production Build อัตโนมัติ (รองรับ Cloud Fullstack และ SPA Routing)
 const frontendDist = path.join(__dirname, "../../frontend/dist");

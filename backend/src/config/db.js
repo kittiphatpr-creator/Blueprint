@@ -163,6 +163,28 @@ function initSqlite() {
       acted_at DATETIME,
       UNIQUE (leave_request_id, step_order)
     );
+
+    CREATE TABLE IF NOT EXISTS uploaded_files (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      filename TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      data_base64 TEXT NOT NULL,
+      uploaded_by INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_id INTEGER,
+      actor_name TEXT,
+      actor_role TEXT,
+      action TEXT NOT NULL,
+      target_type TEXT,
+      target_id INTEGER,
+      details TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Ensure the 6 official KSU departments and official leave form always exist in SQLite too
@@ -418,16 +440,26 @@ async function ensureAdminUser() {
     const pwHash = await bcrypt.hash(adminPass, 10);
 
     const checkRes = await dbClient.query(
-      "SELECT id FROM users WHERE LOWER(email) = LOWER($1)",
+      "SELECT id, password_hash, role FROM users WHERE LOWER(email) = LOWER($1)",
       [adminEmail]
     );
 
     if (checkRes.rows && checkRes.rows.length > 0) {
-      await dbClient.query(
-        "UPDATE users SET password_hash = $1, role = 'admin' WHERE id = $2",
-        [pwHash, checkRes.rows[0].id]
-      );
-      console.log(`✅ อัปเดตสิทธิ์ Admin และรหัสผ่านให้บัญชี: ${adminEmail} เรียบร้อย`);
+      const existingAdmin = checkRes.rows[0];
+      // ตั้งรหัสเริ่มต้นให้เฉพาะกรณียังไม่มีรหัสผ่าน (ไม่เขียนทับรหัสที่ผู้ใช้เปลี่ยนเอง!)
+      if (!existingAdmin.password_hash) {
+        await dbClient.query(
+          "UPDATE users SET password_hash = $1, role = 'admin' WHERE id = $2",
+          [pwHash, existingAdmin.id]
+        );
+        console.log(`✅ ตั้งรหัสผ่านเริ่มต้นและสิทธิ์ Admin ให้บัญชี: ${adminEmail} เรียบร้อย`);
+      } else if (existingAdmin.role !== "admin") {
+        await dbClient.query(
+          "UPDATE users SET role = 'admin' WHERE id = $1",
+          [existingAdmin.id]
+        );
+        console.log(`✅ ยืนยันสิทธิ์ Admin ให้บัญชี: ${adminEmail} เรียบร้อย`);
+      }
     } else {
       await dbClient.query(
         `INSERT INTO users (employee_code, full_name, email, password_hash, department_id, position, role, phone)

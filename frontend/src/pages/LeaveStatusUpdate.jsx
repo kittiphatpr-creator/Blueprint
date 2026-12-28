@@ -22,6 +22,7 @@ import {
   Send,
   FileCheck2,
   UserCheck,
+  Trash2,
 } from "lucide-react";
 
 export default function LeaveStatusUpdate() {
@@ -45,6 +46,27 @@ export default function LeaveStatusUpdate() {
 
   // Print Modal State
   const [printReq, setPrintReq] = useState(null);
+  const [cancelReq, setCancelReq] = useState(null);
+  const [canceling, setCanceling] = useState(false);
+
+  const handleConfirmCancel = async () => {
+    if (!cancelReq || canceling) return;
+    setCanceling(true);
+    setMessage({ text: "", type: "" });
+    try {
+      const res = await leaveService.cancelLeaveRequest(cancelReq.id);
+      setMessage({ text: res?.message || "ยกเลิกคำขอลางานเรียบร้อยแล้ว", type: "success" });
+      setCancelReq(null);
+      await loadData();
+    } catch (err) {
+      setMessage({
+        text: err.response?.data?.message || "ไม่สามารถยกเลิกคำขอลาได้",
+        type: "error",
+      });
+    } finally {
+      setCanceling(false);
+    }
+  };
 
   useEffect(() => {
     leaveService
@@ -366,6 +388,17 @@ export default function LeaveStatusUpdate() {
                       <span>แบบฟอร์มใบลา</span>
                     </button>
 
+                    {req.status === "pending" && Number(req.user_id) === Number(user?.id) && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelReq(req)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>ยกเลิกคำขอ</span>
+                      </button>
+                    )}
+
                     {baseCanManage && (
                       <button
                         type="button"
@@ -518,6 +551,47 @@ export default function LeaveStatusUpdate() {
               </button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Cancel Leave Modal */}
+      <Modal
+        isOpen={!!cancelReq}
+        onClose={() => setCancelReq(null)}
+        title="ยืนยันการยกเลิกคำขอลางาน"
+        maxWidth="max-w-sm"
+      >
+        {cancelReq && (
+          <div className="space-y-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                ต้องการยกเลิกคำขอ{cancelReq.leave_type_name}นี้ใช่หรือไม่?
+              </p>
+              <p className="text-xs text-slate-600 mt-1">
+                {formatThaiDate(cancelReq.start_date, true)} – {formatThaiDate(cancelReq.end_date, true)} ({Number(cancelReq.days_count)} วัน)
+              </p>
+            </div>
+            <div className="flex justify-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCancelReq(null)}
+                className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-100 cursor-pointer"
+              >
+                ปิดไว้ก่อน
+              </button>
+              <button
+                type="button"
+                disabled={canceling}
+                onClick={handleConfirmCancel}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {canceling ? "กำลังยกเลิก..." : "ยืนยันยกเลิกคำขอ"}
+              </button>
+            </div>
+          </div>
         )}
       </Modal>
 

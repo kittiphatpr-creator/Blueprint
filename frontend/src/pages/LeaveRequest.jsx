@@ -225,6 +225,11 @@ export default function LeaveRequest() {
       return;
     }
 
+    if (willExceedSalaryLeaveLimit || isOverBalance) {
+      setShowOverLimitModal(true);
+      return;
+    }
+
     await submitLeaveRequest();
   };
 
@@ -563,6 +568,72 @@ export default function LeaveRequest() {
           </div>
         </form>
       </div>
+
+      {/* Over-Limit / Salary Evaluation Warning Modal */}
+      <Modal
+        isOpen={showOverLimitModal}
+        onClose={() => setShowOverLimitModal(false)}
+        title="แจ้งเตือนการลาเกินเกณฑ์"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">
+            <AlertTriangle className="w-7 h-7" />
+          </div>
+
+          <div className="space-y-1">
+            <h3 className="text-base sm:text-lg font-extrabold text-red-900 leading-snug">
+              {willExceedSalaryLeaveLimit
+                ? "หากลาครั้งนี้ ยอดลาป่วย+ลากิจจะเกินเกณฑ์รอบประเมินเงินเดือน"
+                : "จำนวนวันที่ขอลาเกินสิทธิ์วันลาคงเหลือประจำปี"}
+            </h3>
+            {willExceedSalaryLeaveLimit && (
+              <p className="text-xs font-extrabold text-rose-600">
+                *ถ้าเกินนี้มีผลกับการเลื่อนขั้นเงินเดือน
+              </p>
+            )}
+          </div>
+
+          <div className="p-3.5 bg-red-50/70 border border-red-200 rounded-2xl text-left text-xs text-slate-700 space-y-1.5">
+            {willExceedSalaryLeaveLimit && (
+              <p>
+                • ยอดรวมลาป่วย+ลากิจใน{targetEvalRound?.label || "รอบประเมินปัจจุบัน"} จะเป็น{" "}
+                <strong className="text-red-700">
+                  {projectedTimes} ครั้ง / {Number(projectedDays)} วัน
+                </strong>{" "}
+                (เกณฑ์ไม่เกิน 8 ครั้ง และไม่เกิน 23 วัน)
+              </p>
+            )}
+            {isOverBalance && selectedBalance && (
+              <p>
+                • จำนวนวันลาที่ขอ (<strong className="text-red-700">{daysCount} วัน</strong>) เกินวันลาคงเหลือประจำปี (
+                <strong>{Number(selectedBalance.remaining_days)} วัน</strong>)
+              </p>
+            )}
+            <p className="text-slate-500 pt-1">
+              คุณยังสามารถยืนยันส่งคำขอลางานนี้ได้ตามปกติ เพื่อให้ผู้ยืนยันทั้ง 6 ขั้นตอนพิจารณาอนุมัติ
+            </p>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setShowOverLimitModal(false)}
+              className="px-4 py-2 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-100 cursor-pointer"
+            >
+              กลับไปแก้ไข
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={submitLeaveRequest}
+              className="px-4 py-2 bg-red-800 hover:bg-red-900 text-white rounded-xl text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+            >
+              {submitting ? "กำลังส่งคำขอ..." : "รับทราบและยืนยันส่งคำขอลา"}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Official KSU Leave Form Modal */}
       <OfficialTemplateViewerModal

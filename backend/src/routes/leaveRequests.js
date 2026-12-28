@@ -12,6 +12,7 @@ router.put("/approval-config", requireRole(["admin", "staff"]), leaveController.
 router.get("/", leaveController.getAllRequests);
 router.post("/", leaveController.create);
 
+router.delete("/:id/cancel", leaveController.cancelMyRequest);
 router.patch("/:id/steps/:stepOrder", leaveController.actOnApprovalStep);
 router.patch("/:id/approve", requireRole(["head", "staff", "admin"]), leaveController.approve);
 router.patch("/:id/reject", requireRole(["head", "staff", "admin"]), leaveController.reject);

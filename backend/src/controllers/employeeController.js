@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs");
 const pool = require("../config/db");
+const { logAudit } = require("../utils/auditLogger");
 
 /**
  * GET /employees?search=&department_id=&position=&role=
@@ -185,7 +186,26 @@ async function updateRole(req, res) {
     return res.status(400).json({ message: "บทบาทสิทธิ์ไม่ถูกต้อง" });
   }
 
+  if (Number(req.params.id) === Number(req.user.id)) {
+    return res.status(400).json({ message: "ไม่สามารถเปลี่ยนสิทธิ์บัญชีของตนเองได้" });
+  }
+
   try {
+    const targetRes = await pool.query("SELECT id, full_name, role FROM users WHERE id = $1", [
+      req.params.id,
+    ]);
+    if (targetRes.rows.length === 0) {
+      return res.status(404).json({ message: "ไม่พบบุคลากร" });
+    }
+    const targetUser = targetRes.rows[0];
+
+    // ป้องกันเจ้าหน้าที่ (staff) ตั้งหรือแก้ไขบัญชีระดับ Admin
+    if (req.user.role !== "admin" && (role === "admin" || targetUser.role === "admin")) {
+      return res.status(403).json({
+        message: "เฉพาะผู้ดูแลระบบสูงสุด (Admin) เท่านั้นที่สามารถกำหนดหรือแก้ไขสิทธิ์ Admin ได้",
+      });
+    }
+
     const hasDept = department_id !== undefined;
     const query = hasDept
       ? `UPDATE users SET role = $1, department_id = $2, updated_at = NOW() WHERE id = $3 RETURNING id, employee_code, full_name, email, department_id, position, role, phone`
@@ -195,9 +215,13 @@ async function updateRole(req, res) {
       : [role, req.params.id];
 
     const result = await pool.query(query, values);
-    if (result.rows.length === 0) {
-      return res.status(404).json({ message: "ไม่พบบุคลากร" });
-    }
+    await logAudit(pool, {
+      actor: req.user,
+      action: "UPDATE_ROLE",
+      targetType: "user",
+      targetId: req.params.id,
+      details: `เปลี่ยนสิทธิ์ของ "${targetUser.full_name}" จาก "${targetUser.role}" เป็น "${role}"`,
+    });
     res.json({ message: "อัปเดตสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว", user: result.rows[0] });
   } catch (err) {
     console.error("updateRole error:", err);
@@ -207,7 +231,16 @@ async function updateRole(req, res) {
 
 async function remove(req, res) {
   try {
+    const targetRes = await pool.query("SELECT full_name, email FROM users WHERE id = $1", [req.params.id]);
+    const targetName = targetRes.rows[0]?.full_name || `#${req.params.id}`;
     await pool.query("DELETE FROM users WHERE id = $1", [req.params.id]);
+    await logAudit(pool, {
+      actor: req.user,
+      action: "DELETE_USER",
+      targetType: "user",
+      targetId: req.params.id,
+      details: `ลบบัญชีบุคลากร "${targetName}" ออกจากระบบ`,
+    });
     res.json({ message: "ลบข้อมูลบุคลากรเรียบร้อยแล้ว" });
   } catch (err) {
     console.error(err);

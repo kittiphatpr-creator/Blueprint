@@ -45,13 +45,20 @@ async function getSummary(req, res) {
     const approvedCount = parseInt(leaveStatsRes.rows.find((r) => r.status === "approved")?.count || 0, 10);
     const rejectedCount = parseInt(leaveStatsRes.rows.find((r) => r.status === "rejected")?.count || 0, 10);
 
-    // 4. สถิติการลาแยกตามประเภท
+    // 4. สถิติการลาแยกตามประเภท (คงประเภทการลาทั้งหมดไว้เสมอ แม้จำนวนวันเป็น 0)
+    let leaveTypeJoinCond = "";
+    if (role === "head" && department_id) {
+      leaveTypeJoinCond = "AND lr.user_id IN (SELECT id FROM users WHERE department_id = $1)";
+    } else if (role === "lecturer") {
+      leaveTypeJoinCond = "AND lr.user_id = $1";
+    }
     const leaveByTypeRes = await pool.query(
       `SELECT lt.name AS leave_type_name, COUNT(lr.id) AS count, COALESCE(SUM(lr.days_count), 0)::float AS total_days
        FROM leave_types lt
-       LEFT JOIN leave_requests lr ON lr.leave_type_id = lt.id AND lr.status = 'approved'
-       LEFT JOIN users u ON u.id = lr.user_id
-       ${scopeCondition ? scopeCondition : ""}
+       LEFT JOIN leave_requests lr
+         ON lr.leave_type_id = lt.id
+        AND lr.status = 'approved'
+        ${leaveTypeJoinCond}
        GROUP BY lt.id, lt.name
        ORDER BY lt.id`,
       scopeValue
