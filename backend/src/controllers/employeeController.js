@@ -177,6 +177,34 @@ async function update(req, res) {
   }
 }
 
+async function updateRole(req, res) {
+  const { role, department_id } = req.body;
+  const allowedRoles = ["lecturer", "head", "staff", "admin"];
+
+  if (!allowedRoles.includes(role)) {
+    return res.status(400).json({ message: "บทบาทสิทธิ์ไม่ถูกต้อง" });
+  }
+
+  try {
+    const hasDept = department_id !== undefined;
+    const query = hasDept
+      ? `UPDATE users SET role = $1, department_id = $2, updated_at = NOW() WHERE id = $3 RETURNING id, employee_code, full_name, email, department_id, position, role, phone`
+      : `UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2 RETURNING id, employee_code, full_name, email, department_id, position, role, phone`;
+    const values = hasDept
+      ? [role, department_id || null, req.params.id]
+      : [role, req.params.id];
+
+    const result = await pool.query(query, values);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "ไม่พบบุคลากร" });
+    }
+    res.json({ message: "อัปเดตสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว", user: result.rows[0] });
+  } catch (err) {
+    console.error("updateRole error:", err);
+    res.status(500).json({ message: "เกิดข้อผิดพลาดในการอัปเดตสิทธิ์" });
+  }
+}
+
 async function remove(req, res) {
   try {
     await pool.query("DELETE FROM users WHERE id = $1", [req.params.id]);
@@ -187,4 +215,4 @@ async function remove(req, res) {
   }
 }
 
-module.exports = { getAll, getById, getDepartments, create, update, remove };
+module.exports = { getAll, getById, getDepartments, create, update, updateRole, remove };

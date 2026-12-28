@@ -26,6 +26,11 @@ export const employeeService = {
     return response.data;
   },
 
+  async updateEmployeeRole(id, data) {
+    const response = await api.patch(`/employees/${id}/role`, data);
+    return response.data;
+  },
+
   async deleteEmployee(id) {
     const response = await api.delete(`/employees/${id}`);
     return response.data;

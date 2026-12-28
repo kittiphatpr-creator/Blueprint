@@ -12,9 +12,10 @@ router.get("/meta/departments", employeeController.getDepartments);
 router.get("/", requireRole(["head", "staff", "admin"]), employeeController.getAll);
 router.get("/:id", requireRole(["head", "staff", "admin"]), employeeController.getById);
 
-// admin และ staff จัดการข้อมูลบุคลากรได้
+// admin และ staff จัดการข้อมูลบุคลากรและสิทธิ์ผู้จัดการได้
 router.post("/", requireRole(["admin", "staff"]), employeeController.create);
 router.put("/:id", requireRole(["admin", "staff"]), employeeController.update);
+router.patch("/:id/role", requireRole(["admin", "staff"]), employeeController.updateRole);
 router.delete("/:id", requireRole(["admin"]), employeeController.remove);
 
 module.exports = router;

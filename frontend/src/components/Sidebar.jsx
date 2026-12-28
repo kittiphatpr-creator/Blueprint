@@ -13,6 +13,7 @@ import {
   FolderArchive,
   User,
   Shield,
+  ShieldCheck,
   X,
 } from "lucide-react";
 
@@ -32,6 +33,12 @@ export default function Sidebar({ isOpen, onClose }) {
       to: "/employees",
       icon: Users,
       roles: [ROLES.HEAD, ROLES.STAFF, ROLES.ADMIN],
+    },
+    {
+      name: "สิทธิ์ผู้จัดการ",
+      to: "/role-management",
+      icon: ShieldCheck,
+      roles: [ROLES.STAFF, ROLES.ADMIN],
     },
     {
       name: "ยื่นคำขอลางาน",
